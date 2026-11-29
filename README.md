@@ -300,8 +300,10 @@ examine at most 8 MiB per request and say when they stopped early so you can con
 `"4d.requests"` and `"4d.requests.process"` (also sensitive, also requiring `authorize`) list the
 4D Server request log and process-info log, which carry **host names, OS login names, client IP addresses
 and user names**: the owner approved showing these to an authorized operator, and the host `authorize`
-formula is where a site can refuse them. They have no parser, so they get plain paging, follow and search
-only (no level filter or time jump; those are refused as unsupported). 4D writes them on 4D Server.
+formula is where a site can refuse them. They get paging, follow, search
+and a **jump to a host-local time** on the second (time) column of a data row; there is no level filter, since these logs
+have no levels (a level filter is refused as unsupported). The banner and header lines have no time and are skipped by a
+jump. 4D writes these files on 4D Server.
 Every opened log (the audit log too) also has a plain-text **search** (at most 128 characters, never a
 pattern): up to 200 matches and 64 MiB read per request, newest or oldest first, with a continuation, at most
 30 searches a minute and one at a time per operator session. Each search request is approved and recorded

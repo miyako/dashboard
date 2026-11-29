@@ -83,7 +83,7 @@ func parseLogCatalog(raw []byte) ([]*logFamily, error) {
 	for _, f := range catalog.Families {
 		if !identifier.MatchString(f.ID) || seen[f.ID] || !logDir.MatchString(f.Dir) ||
 			(f.Format != "jsonl" && f.Format != "text" && f.Format != "tsv") ||
-			(f.Sensitivity != "normal" && f.Sensitivity != "sensitive") || (f.Parse != "" && f.Parse != "diagnostic") ||
+			(f.Sensitivity != "normal" && f.Sensitivity != "sensitive") || (f.Parse != "" && f.Parse != "diagnostic" && f.Parse != "tsv") ||
 			!strings.HasPrefix(f.Pattern, "^") || !strings.HasSuffix(f.Pattern, "$") {
 			return nil, fmt.Errorf("invalid log family %q", f.ID)
 		}
@@ -232,8 +232,11 @@ func (l *logsConfig) list() []logFile {
 			}
 			entry := logFile{ID: l.fileID(f.ID, name), Family: f.ID, Name: name, Size: info.Size(),
 				Modified: stamp(info.ModTime()), path: path}
-			if f.Parse == "diagnostic" {
+			switch f.Parse {
+			case "diagnostic":
 				entry.Filters = []string{"level", "time"}
+			case "tsv":
+				entry.Filters = []string{"time"} // tab-separated logs have timestamps but no levels
 			}
 			files = append(files, entry)
 		}
@@ -638,7 +641,7 @@ func (s *service) logsPage(w http.ResponseWriter, r *http.Request, logs *logsCon
 		logError(w, 400, errInvalidCursor)
 		return
 	}
-	if (query.Has("level") || jumping) && family.Parse != "diagnostic" {
+	if (query.Has("level") && family.Parse != "diagnostic") || (jumping && stampFor(family.Parse) == nil) {
 		logError(w, 400, "unsupported_filter")
 		return
 	}
@@ -680,7 +683,7 @@ func (s *service) logsPage(w http.ResponseWriter, r *http.Request, logs *logsCon
 		return
 	}
 	if jumping {
-		if offset, err = findTime(f, end, target); err != nil {
+		if offset, err = findTime(f, end, target, stampFor(family.Parse)); err != nil {
 			logError(w, 422, err.Error())
 			return
 		}
