@@ -1662,6 +1662,12 @@ $dlFolder.setText($dlText; "UTF-8-no-bom"; Document with LF)
 // L4: synthetic request and process-info logs in the shape 4D Server writes (host and user names are synthetic).
 var $dlRequests; $dlProcess : 4D.File
 var $dlRequestsOpen; $dlProcessOpen; $dlProcessSearch; $dlProcessJump : Object
+var $dlDebug; $dlTcp : 4D.File
+var $dlDebugOpen; $dlTcpOpen : Object
+$dlDebug:=Folder(fk logs folder; *).file("4DDebugLogTool_9049.txt")
+$dlTcp:=Folder(fk logs folder; *).file("4DTCPUDPLog_9049.txt")
+$dlDebug.setText("-- Startup on: synthetic --"+Char(10)+"sequence_number"+Char(9)+"time"+Char(9)+"operation_parameters"+Char(10)+"1"+Char(9)+"2026-11-30T10:09:30.141"+Char(9)+"\"synthetic-argument\""+Char(10); "UTF-8-no-bom"; Document with LF)
+$dlTcp.setText("---=== Opening 4DTCPUDPLog on 2026-11-30T10:09:53.011 ===---"+Char(13)+Char(10)+"1"+Char(9)+"2026-11-30T10:09:53.013"+Char(9)+"192.0.2.7"+Char(9)+"48123"+Char(10); "UTF-8-no-bom"; Document with LF)
 $dlRequests:=Folder(fk logs folder; *).file("4DRequestsLogTool_9048.txt")
 $dlProcess:=Folder(fk logs folder; *).file("4DRequestsLog_ProcessInfoTool_9048.txt")
 $dlRequests.setText("Log Session Identifer"+Char(9)+"0123456789ABCDEF0123456789ABCDEF"+Char(9)+"Hostname"+Char(9)+"\"synthetic-host\""+Char(10)+"sequence_number"+Char(9)+"time"+Char(9)+"request"+Char(10)+"3"+Char(9)+"2026-11-26T13:53:48.615"+Char(9)+"synthetic request event"+Char(10); "UTF-8-no-bom"; Document with LF)
@@ -1670,7 +1676,7 @@ Use (Storage)
 	Storage.logCalls:=New shared collection
 End use
 $dlTool:=cs.Dashboard.Dashboard.new($target)
-$dlService:=$dlTool.start(New object("operator"; New object("actions"; New collection("operator.noop"); "authorize"; Formula(Log_authorize($1))); "logs"; New object("families"; New collection("dashboard.audit"; "4d.diagnostic"; "4d.requests"; "4d.requests.process"))); New object)
+$dlService:=$dlTool.start(New object("operator"; New object("actions"; New collection("operator.noop"); "authorize"; Formula(Log_authorize($1))); "logs"; New object("families"; New collection("dashboard.audit"; "4d.diagnostic"; "4d.requests"; "4d.requests.process"; "4d.debug"; "4d.tcpudp"))); New object)
 $deadline:=Milliseconds+15000
 While (($dlService.samples<1) & ($dlService.status#"failed") & (Milliseconds<$deadline))
 	DELAY PROCESS(Current process; 6)
@@ -1737,13 +1743,29 @@ If ($dlService.status="running")
 				$report.logDiagLive.search.multibyte:=$dlSearchJa.matches.length
 			End if
 			// L4: request log and process-info log, opened and searched through the same authorization path.
-			$report.logDiagLive.l4:=New object("requestsListed"; False; "processListed"; False; "requestsFamily"; ""; "processFamily"; ""; "requestsOpened"; False; "processUser"; False; "processMatches"; 0; "processJump"; ""; "processLevel"; 0)
+			$report.logDiagLive.l4:=New object("requestsListed"; False; "processListed"; False; "requestsFamily"; ""; "processFamily"; ""; "requestsOpened"; False; "processUser"; False; "processMatches"; 0; "processJump"; ""; "processLevel"; 0; "debugFamily"; ""; "debugVisible"; False; "tcpFamily"; ""; "tcpVisible"; False)
 			$dlFile:=$dlFiles.files.query("name = :1"; "4DRequestsLogTool_9048.txt").first()
 			If ($dlFile#Null)
 				$report.logDiagLive.l4.requestsListed:=True
 				$report.logDiagLive.l4.requestsFamily:=String($dlFile.family)
 				$dlRequestsOpen:=Operator_json(Operator_http("POST"; $dlOrigin+"/api/operator/logs/open"; $dlHeaders; JSON Stringify(New object("file"; $dlFile.id))))
 				$report.logDiagLive.l4.requestsOpened:=(Value type($dlRequestsOpen.page)=Is object)
+			End if
+			$dlFile:=$dlFiles.files.query("name = :1"; "4DDebugLogTool_9049.txt").first()
+			If ($dlFile#Null)
+				$report.logDiagLive.l4.debugFamily:=String($dlFile.family)
+				$dlDebugOpen:=Operator_json(Operator_http("POST"; $dlOrigin+"/api/operator/logs/open"; $dlHeaders; JSON Stringify(New object("file"; $dlFile.id))))
+				If (Value type($dlDebugOpen.page)=Is object)
+					$report.logDiagLive.l4.debugVisible:=(Position("synthetic-argument"; JSON Stringify($dlDebugOpen.page.lines); *)>0)
+				End if
+			End if
+			$dlFile:=$dlFiles.files.query("name = :1"; "4DTCPUDPLog_9049.txt").first()
+			If ($dlFile#Null)
+				$report.logDiagLive.l4.tcpFamily:=String($dlFile.family)
+				$dlTcpOpen:=Operator_json(Operator_http("POST"; $dlOrigin+"/api/operator/logs/open"; $dlHeaders; JSON Stringify(New object("file"; $dlFile.id))))
+				If (Value type($dlTcpOpen.page)=Is object)
+					$report.logDiagLive.l4.tcpVisible:=(Position("192.0.2.7"; JSON Stringify($dlTcpOpen.page.lines); *)>0)
+				End if
 			End if
 			$dlFile:=$dlFiles.files.query("name = :1"; "4DRequestsLog_ProcessInfoTool_9048.txt").first()
 			If ($dlFile#Null)
@@ -1807,6 +1829,12 @@ If ($dlRequests.exists)
 End if
 If ($dlProcess.exists)
 	$dlProcess.delete()
+End if
+If ($dlDebug.exists)
+	$dlDebug.delete()
+End if
+If ($dlTcp.exists)
+	$dlTcp.delete()
 End if
 HOST_Phase:="running failure watchdog"
 $lifecycle:=New signal

@@ -304,6 +304,11 @@ formula is where a site can refuse them. They get paging, follow, search
 and a **jump to a host-local time** on the second (time) column of a data row; there is no level filter, since these logs
 have no levels (a level filter is refused as unsupported). The banner and header lines have no time and are skipped by a
 jump. 4D writes these files on 4D Server.
+`"4d.debug"` (the tabular debug log) and `"4d.tcpudp"` (the TCP/UDP log) are the last two sensitive families and
+behave the same way. The debug log's `operation_parameters` column holds the **exact arguments of every command and
+the text of `LOG EVENT` messages**, and the TCP/UDP log holds local and remote IP addresses and ports; both
+therefore require `authorize`, are never masked, and are audited on every open and search. A host should enable
+them only when it intends operators to see that.
 Every opened log (the audit log too) also has a plain-text **search** (at most 128 characters, never a
 pattern): up to 200 matches and 64 MiB read per request, newest or oldest first, with a continuation, at most
 30 searches a minute and one at a time per operator session. Each search request is approved and recorded

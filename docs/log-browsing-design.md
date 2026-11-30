@@ -2,7 +2,7 @@
 
 Status: **design accepted** (section 10 records the decisions). **L1 is implemented**: the
 `dashboard.audit` family only, with the file map, open, paging and follow, and the fail-closed
-`logAccess` round-trip. L0 is **partly done**: a disposable full 4D 21.2 standalone probe (section 2) confirmed the diagnostic/debug formats; Server request/process and backup-journal logs are unconfirmed. **L2 is implemented** (see "L2 as built" at the end of section 9): the `4d.diagnostic` family with a level filter, jump to time and a windowed viewer. **L3 is implemented** (see "L3 as built"): bounded plain-text search. L4 is not started.
+`logAccess` round-trip. L0 is **partly done**: a disposable full 4D 21.2 standalone probe (section 2) confirmed the diagnostic/debug formats; Server request/process and backup-journal logs are unconfirmed. **L2 is implemented** (see "L2 as built" at the end of section 9): the `4d.diagnostic` family with a level filter, jump to time and a windowed viewer. **L3 is implemented** (see "L3 as built"): bounded plain-text search. L4 is implemented for the request, process-info, debug and TCP/UDP logs (see "L4 as built").
 
 Found while implementing L1: `Folder(fk logs folder; *).path` returns the filesystem alias `/LOGS/`,
 not a real path, so the component converts `platformPath` to POSIX. A headless tool4d project's Logs
@@ -206,7 +206,7 @@ need a separate decision with its own controls; masking HTTP headers is not a pr
 | **L1** | File map, open, paging and tail for `dashboard.audit` only; the `logAccess` frame; confinement tests (traversal, symlink, swap, rotation, truncation) | Go tests, including a symlink-swap race; live tool4d reading its own audit; 410 on rotation |
 | **L2** | `4d.diagnostic` with level filter and jump to time; the virtualized viewer | Real diagnostic logs from tool4d (probe-generated); the UI on the mock harness |
 | **L3** | Search with budget and continuation | Large synthetic files (1 GiB) stay within the memory and time budgets |
-| **L4** | Sensitive families (`4d.requests` and `4d.requests.process` built; `4d.debug`, `4d.tcpudp` not) behind `authorize` | Denial paths, audit of each open and search |
+| **L4** | Sensitive families (`4d.requests`, `4d.requests.process`, `4d.debug`, `4d.tcpudp`; all built) behind `authorize` | Denial paths, audit of each open and search |
 
 ### L2 as built
 
@@ -318,7 +318,19 @@ were not observed to carry one. Still `not_run`: WARN/INFO/DEBUG/TRACE in 4D-wri
   `nth log opened` line and the header never match, so they are skipped. The browser hides the level control for these logs.
   Per-column filters (for example on `request`) are not built: the request text is free-form SQL or events with no closed list
   of values to match exactly.
-- Not built: `4d.debug` and `4d.tcpudp`. Not verified: real client traffic in the
+- **`4d.debug` and `4d.tcpudp` (built after a probe on tool4d 21.1, 2026-11-30):**
+  - `4DDebugLogServer_1.txt` (tool4d writes the `Server` suffix): banner `-- Startup on: ... --`, a tab header, then
+    `sequence_number time processID unique_processID stack_level operation_type operation operation_parameters form_event ...`.
+    `operation_parameters` carries the exact command arguments and `LOG EVENT` text, so it is sensitive in the strongest
+    sense: it can contain any value a host passes to a command.
+  - `4DTCPUDPLog_1.txt`: CRLF banners `---=== Opening 4DTCPUDPLog on <time> ===---` / `Closing`, and tab rows
+    `seq time localIP localPort remoteIP remotePort proto action ... message` (observed `listen`, `shutdown`, `close`). It has
+    IP addresses and ports; payload bytes were **not** observed (my loopback probe produced no data rows).
+  - Both rows start `seq<TAB>time<TAB>`, so they use `parse: "tsv"` (time jump, no level). Catalog patterns
+    `^4DDebugLog(Server|Tool)?(_\d+)?\.txt$` and `^4DTCPUDPLog(_\d+)?\.txt$`. The CR of the CRLF banners never reaches the browser.
+  - Same controls as the other sensitive families: `authorize` required, every open and search audited, never masked.
+- Not verified: payload rows of the TCP/UDP log, `4DDebugLog` written by 4D Server, rotated or UTF-16 files, Windows.
+  Still never offered: Logweb, HTTP debug and client, SMTP/POP3/IMAP and ORDA request logs. Not verified: real client traffic in the
   request log, 4D Server writing these files while the dashboard reads them, Windows.
 
 ## 10. Owner decisions (recorded: the recommended defaults were accepted)
