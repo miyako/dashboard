@@ -510,6 +510,8 @@ async function openLog(file) {
     $('log-level').value = ''; $('log-time').value = '';
     const filters = (file.filters || []).length > 0;
     $('log-filters').hidden = !filters; $('log-time-help').hidden = !filters;
+    // Tab-separated logs (request, process info) can jump to a time but have no levels to filter.
+    $('log-level').closest('label').hidden = !(file.filters || []).includes('level');
     $('log-title').textContent = opened.file.name; $('log-viewer').hidden = false;
     addLogPage(opened.page, 'forward', 'bottom');
     $('log-note').textContent = `Showing the last ${opened.page.lines.length} lines.`;

@@ -1661,7 +1661,7 @@ End for
 $dlFolder.setText($dlText; "UTF-8-no-bom"; Document with LF)
 // L4: synthetic request and process-info logs in the shape 4D Server writes (host and user names are synthetic).
 var $dlRequests; $dlProcess : 4D.File
-var $dlRequestsOpen; $dlProcessOpen; $dlProcessSearch : Object
+var $dlRequestsOpen; $dlProcessOpen; $dlProcessSearch; $dlProcessJump : Object
 $dlRequests:=Folder(fk logs folder; *).file("4DRequestsLogTool_9048.txt")
 $dlProcess:=Folder(fk logs folder; *).file("4DRequestsLog_ProcessInfoTool_9048.txt")
 $dlRequests.setText("Log Session Identifer"+Char(9)+"0123456789ABCDEF0123456789ABCDEF"+Char(9)+"Hostname"+Char(9)+"\"synthetic-host\""+Char(10)+"sequence_number"+Char(9)+"time"+Char(9)+"request"+Char(10)+"3"+Char(9)+"2026-11-26T13:53:48.615"+Char(9)+"synthetic request event"+Char(10); "UTF-8-no-bom"; Document with LF)
@@ -1737,7 +1737,7 @@ If ($dlService.status="running")
 				$report.logDiagLive.search.multibyte:=$dlSearchJa.matches.length
 			End if
 			// L4: request log and process-info log, opened and searched through the same authorization path.
-			$report.logDiagLive.l4:=New object("requestsListed"; False; "processListed"; False; "requestsFamily"; ""; "processFamily"; ""; "requestsOpened"; False; "processUser"; False; "processMatches"; 0)
+			$report.logDiagLive.l4:=New object("requestsListed"; False; "processListed"; False; "requestsFamily"; ""; "processFamily"; ""; "requestsOpened"; False; "processUser"; False; "processMatches"; 0; "processJump"; ""; "processLevel"; 0)
 			$dlFile:=$dlFiles.files.query("name = :1"; "4DRequestsLogTool_9048.txt").first()
 			If ($dlFile#Null)
 				$report.logDiagLive.l4.requestsListed:=True
@@ -1756,6 +1756,12 @@ If ($dlService.status="running")
 					If (Value type($dlProcessSearch.matches)=Is collection)
 						$report.logDiagLive.l4.processMatches:=$dlProcessSearch.matches.length
 					End if
+					// The tab-separated parser: a time jump lands on the data row; a level filter is refused.
+					$dlProcessJump:=Operator_json(Operator_http("GET"; $dlOrigin+"/api/operator/logs/page?view="+$dlProcessOpen.view+"&direction=forward&limit=5&time=2026-11-26T13:53"; New object("Cookie"; $dlHeaders.Cookie); ""))
+					If (Value type($dlProcessJump.lines)=Is collection)
+						$report.logDiagLive.l4.processJump:=Substring(String($dlProcessJump.lines.first().text); 1; 26)
+					End if
+					$report.logDiagLive.l4.processLevel:=Operator_http("GET"; $dlOrigin+"/api/operator/logs/page?view="+$dlProcessOpen.view+"&cursor="+$dlProcessOpen.page.after+"&direction=backward&limit=5&level=ERROR"; New object("Cookie"; $dlHeaders.Cookie); "").status
 				End if
 			End if
 		End if

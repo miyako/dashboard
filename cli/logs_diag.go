@@ -10,7 +10,7 @@ import (
 )
 
 // Log browsing L2 (docs/log-browsing-design.md): the 4D diagnostic log's parsed columns. A level filter and a jump
-// to a host-local time work only on families whose catalog entry says `"parse": "diagnostic"`.
+// to a host-local time work only on families whose catalog entry says `"parse": "diagnostic"` (and, for the jump only, `"parse": "tsv"`).
 //
 // The line grammar was observed on tool4d 21.1 and full 4D 21.2 (`seq time [component] LEVEL - message`).
 // Only ERROR has been observed in real files; the other level names follow 4D's documentation and are unconfirmed.
@@ -28,6 +28,39 @@ var errScanCancelled = errors.New("cancelled")
 var diagnosticLevels = map[string]bool{"ERROR": true, "WARN": true, "INFO": true, "DEBUG": true, "TRACE": true}
 
 var diagnosticLine = regexp.MustCompile(`^[0-9]+ ([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?) \[[^\]\n]*\] ([A-Z]+) - `)
+
+// A tab-separated 4D log (the request and process-info logs, observed on 4D Server 21.2) starts a data row with
+// `sequence<TAB>time<TAB>...`. The banner, the "nth log opened" line and the header never match, so they are not
+// timestamped and a jump skips them like diagnostic continuation lines.
+var tsvLine = regexp.MustCompile(`^[0-9]+\t([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,3})?)\t`)
+
+// stampFunc extracts the normalized host-local timestamp of a line for one parser.
+type stampFunc func(text string) (string, bool)
+
+func diagnosticStamp(text string) (string, bool) {
+	s, _, ok := parseDiagnostic(text)
+	return s, ok
+}
+
+func tsvStamp(text string) (string, bool) {
+	m := tsvLine.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	return normalizeStamp(m[1])
+}
+
+// stampFor returns the timestamp extractor of a catalog parser, or nil when the family has no timestamps.
+func stampFor(parse string) stampFunc {
+	switch parse {
+	case "diagnostic":
+		return diagnosticStamp
+	case "tsv":
+		return tsvStamp
+	}
+	return nil
+}
+
 var timeInput = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{1,3})?)?$`)
 
 // normalizeStamp pads a timestamp to YYYY-MM-DDTHH:MM:SS.mmm so plain string comparison orders it, and
@@ -204,13 +237,13 @@ func lineStartAtOrAfter(f *os.File, pos, limit int64) (int64, error) {
 
 // probeStamp finds the first timestamped line within a few lines of a line start; after is where a probe that
 // found nothing may continue.
-func probeStamp(f *os.File, pos, end int64) (offset int64, stamp string, next int64, found bool, err error) {
+func probeStamp(f *os.File, pos, end int64, stampOf stampFunc) (offset int64, stamp string, next int64, found bool, err error) {
 	lines, after, err := readForward(f, pos, end, timeProbeSkip)
 	if err != nil {
 		return 0, "", 0, false, err
 	}
 	for i, line := range lines {
-		if s, _, ok := parseDiagnostic(line.Text); ok {
+		if s, ok := stampOf(line.Text); ok {
 			next = after
 			if i+1 < len(lines) {
 				next = lines[i+1].offset
@@ -224,7 +257,7 @@ func probeStamp(f *os.File, pos, end int64) (offset int64, stamp string, next in
 // findTime returns the start of the first line at or after target (normalized host-local time), or end when
 // every line is earlier. It assumes timestamps never go backwards in the file, which 4D's append-only log
 // satisfies except across a host clock change: then the result is the nearest the search can reach.
-func findTime(f *os.File, end int64, target string) (int64, error) {
+func findTime(f *os.File, end int64, target string, stampOf stampFunc) (int64, error) {
 	lo, hi := int64(0), end
 	for i := 0; hi-lo > timeWindow && i < 64; i++ {
 		mid := lo + (hi-lo)/2
@@ -235,7 +268,7 @@ func findTime(f *os.File, end int64, target string) (int64, error) {
 		if s >= hi {
 			break // one very long line spans the rest: the linear step below is bounded
 		}
-		offset, stamp, next, found, err := probeStamp(f, s, end)
+		offset, stamp, next, found, err := probeStamp(f, s, end, stampOf)
 		if err != nil {
 			return 0, err
 		}
@@ -258,7 +291,7 @@ func findTime(f *os.File, end int64, target string) (int64, error) {
 			break
 		}
 		for _, line := range lines {
-			if s, _, ok := parseDiagnostic(line.Text); ok && s >= target {
+			if s, ok := stampOf(line.Text); ok && s >= target {
 				return line.offset, nil
 			}
 		}

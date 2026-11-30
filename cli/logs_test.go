@@ -153,10 +153,10 @@ func TestLogCatalogAndRoot(t *testing.T) {
 		}
 	}
 	// L4: the request log and the process-info log are sensitive (SQL, logins, host and user names), disjoint,
-	// and have no parser, so they get plain paging and search only.
+	// and use the tab-separated parser, so they get paging, search and a time jump, but no level filter.
 	requests, process := logFamilies["4d.requests"], logFamilies["4d.requests.process"]
 	if requests == nil || process == nil || requests.Sensitivity != "sensitive" || process.Sensitivity != "sensitive" ||
-		requests.Parse != "" || process.Parse != "" || requests.Dir != "" || process.Dir != "" {
+		requests.Parse != "tsv" || process.Parse != "tsv" || requests.Dir != "" || process.Dir != "" {
 		t.Fatal(logFamilies)
 	}
 	for name, want := range map[string]struct{ requests, process bool }{
@@ -991,8 +991,10 @@ func TestRequestAndProcessLogsAreSensitiveFamiliesWithPlainBrowsing(t *testing.T
 	for _, file := range d.files() {
 		name := file["name"].(string)
 		family[name] = file["family"].(string)
-		if _, has := file["filters"]; has && file["family"] != "4d.diagnostic" {
-			t.Fatal("a family without a parser advertised filters", file)
+		filters, has := file["filters"]
+		want := map[string]string{"4d.diagnostic": "[level time]", "4d.requests": "[time]", "4d.requests.process": "[time]"}[file["family"].(string)]
+		if has != (want != "") || (has && fmt.Sprint(filters) != want) {
+			t.Fatal("unexpected filters", file)
 		}
 	}
 	if family["4DRequestsLogServer_1.txt"] != "4d.requests" || family["4DRequestsLog_ProcessInfoServer_1.txt"] != "4d.requests.process" ||
@@ -1017,12 +1019,17 @@ func TestRequestAndProcessLogsAreSensitiveFamiliesWithPlainBrowsing(t *testing.T
 			t.Fatal("authorized operator should see", want, all)
 		}
 	}
-	// No parser: level and time filters are refused, never silently ignored.
-	for _, q := range []url.Values{{"level": {"ERROR"}, "cursor": {page["after"].(string)}, "direction": {"backward"}, "limit": {"10"}},
-		{"time": {"2026-11-26T13:53"}, "direction": {"forward"}, "limit": {"10"}}} {
-		if code, body := d.get(q); code != 400 || body["error"] != "unsupported_filter" {
-			t.Fatal(q, code, body)
-		}
+	// Tab-separated logs have timestamps but no levels: a level filter is refused, never silently ignored.
+	if code, body := d.get(url.Values{"level": {"ERROR"}, "cursor": {page["after"].(string)}, "direction": {"backward"}, "limit": {"10"}}); code != 400 || body["error"] != "unsupported_filter" {
+		t.Fatal(code, body)
+	}
+	// A time jump lands on the first data row at or after the time and skips the banner and header.
+	code, jumped := d.get(url.Values{"time": {"2026-11-26T13:53"}, "direction": {"forward"}, "limit": {"10"}})
+	if got := texts(jumped); code != 200 || len(got) != 1 || !strings.HasPrefix(got[0], "2\t2026-11-26T13:53:48.615\t") {
+		t.Fatal(code, jumped)
+	}
+	if code, jumped = d.get(url.Values{"time": {"2026-11-27T00:00"}, "direction": {"forward"}, "limit": {"10"}}); code != 200 || len(texts(jumped)) != 0 {
+		t.Fatal("a time after the log returned lines", code, jumped)
 	}
 	// Search works and is audited with a digest, not the text.
 	code, out, frame := d.search("synthetic-user", "forward", "start", false, true, "")
@@ -1040,5 +1047,43 @@ func TestRequestLogOpensAndSearchesMultibyteRows(t *testing.T) {
 	code, out, _ := d.search("日本語", "forward", "start", false, true, "")
 	if code != 200 || len(out["matches"].([]any)) != 1 {
 		t.Fatal(code, out)
+	}
+}
+
+func TestTSVTimeSearchMatchesAReferenceScan(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Log Session Identifer\tID\tHostname\t\"synthetic-host\"\n1 nth log opened on Thursday\nsequence_number\ttime\trequest\n")
+	start := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	var stamps []string
+	for i := 0; i < 3000; i++ {
+		at := start.Add(time.Duration(i) * 7 * time.Second).Format("2006-01-02T15:04:05.000")
+		stamps = append(stamps, at)
+		fmt.Fprintf(&b, "%d\t%s\t%s\n", i+1, at, strings.Repeat("x", 40+i%90))
+	}
+	path := filepath.Join(t.TempDir(), "4DRequestsLogServer_1.txt")
+	write(t, path, b.String())
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	for _, i := range []int{0, 1, 17, 999, 1500, 2998, 2999} {
+		target := stamps[i]
+		offset, err := findTime(f, info.Size(), target, tsvStamp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, _, err := readForward(f, offset, info.Size(), 1)
+		if err != nil || len(lines) != 1 || !strings.HasPrefix(lines[0].Text, fmt.Sprintf("%d\t%s\t", i+1, target)) {
+			t.Fatal(i, offset, lines, err)
+		}
+	}
+	for text, want := range map[string]bool{"5\t2026-11-26T10:00:00.000\tx": true, "5\t2026-11-26T10:00:00\tx": true,
+		"sequence_number\ttime\trequest": false, "Log Session Identifer\tID": false, "5 2026-11-26T10:00:00.000 x": false,
+		"5\t2026-13-26T10:00:00.000\tx": false, "5\t2026-11-26T10:00:00.000": false, "x\t2026-11-26T10:00:00.000\tx": false} {
+		if _, ok := tsvStamp(text); ok != want {
+			t.Fatal(text, want)
+		}
 	}
 }
