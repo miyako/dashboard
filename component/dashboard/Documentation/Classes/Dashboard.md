@@ -31,7 +31,7 @@ for compatibility; polling is optional, not the required callback interface.
 Options: `listen` (IP:port), `allowLAN` (Boolean), `tls-cert`, `tls-key`
 (absolute paths), `operator` (object), `restart` (object: `max` 0–10, where 0
 disables; `windowSeconds`; `initialDelayMs`; `livenessSeconds`; see
-`docs/restart-strategy.md`), `logs` (object: `families`, from `"dashboard.audit"`, `"4d.diagnostic"`, `"4d.requests"` and `"4d.requests.process"`;
+`docs/restart-strategy.md`), `logs` (object: `families`, from `"dashboard.audit"`, `"4d.diagnostic"`, `"4d.requests"`, `"4d.requests.process"`, `"4d.debug"` and `"4d.tcpudp"`;
 needs `operator`, and every `4d.*` family also needs the operator `authorize` formula, because 4D's own logs are
 sensitive free text (the request and process-info logs include host names, login names, IP addresses and user names); see `docs/log-browsing-design.md`). Default authenticated `127.0.0.1:0`; LAN
 requires explicit opt-in and valid TLS. Unknown/invalid options fail explicitly.
