@@ -142,7 +142,7 @@ func texts(page map[string]any) []string {
 
 func TestLogCatalogAndRoot(t *testing.T) {
 	diag := logFamilies["4d.diagnostic"]
-	if len(logFamilies) != 4 || logFamilies["dashboard.audit"].Dir != "dashboard" || diag == nil || diag.Sensitivity != "sensitive" || diag.Parse != "diagnostic" {
+	if len(logFamilies) != 6 || logFamilies["dashboard.audit"].Dir != "dashboard" || diag == nil || diag.Sensitivity != "sensitive" || diag.Parse != "diagnostic" {
 		t.Fatal(logFamilies)
 	}
 	for name, want := range map[string]bool{"4DDiagnosticLog.txt": true, "4DDiagnosticLog_1.txt": true, "4DDiagnosticLogTool_12.txt": true,
@@ -153,10 +153,10 @@ func TestLogCatalogAndRoot(t *testing.T) {
 		}
 	}
 	// L4: the request log and the process-info log are sensitive (SQL, logins, host and user names), disjoint,
-	// and have no parser, so they get plain paging and search only.
+	// and use the tab-separated parser, so they get paging, search and a time jump, but no level filter.
 	requests, process := logFamilies["4d.requests"], logFamilies["4d.requests.process"]
 	if requests == nil || process == nil || requests.Sensitivity != "sensitive" || process.Sensitivity != "sensitive" ||
-		requests.Parse != "" || process.Parse != "" || requests.Dir != "" || process.Dir != "" {
+		requests.Parse != "tsv" || process.Parse != "tsv" || requests.Dir != "" || process.Dir != "" {
 		t.Fatal(logFamilies)
 	}
 	for name, want := range map[string]struct{ requests, process bool }{
@@ -171,6 +171,23 @@ func TestLogCatalogAndRoot(t *testing.T) {
 		}
 		if strings.HasPrefix(name, "4DRequestsLog") && diag.re.MatchString(name) {
 			t.Fatal("families overlap on", name)
+		}
+	}
+	// The debug and TCP/UDP logs (observed on tool4d 21.1) are the last sensitive families: tab-separated, disjoint from the rest.
+	debug, tcpudp := logFamilies["4d.debug"], logFamilies["4d.tcpudp"]
+	if debug == nil || tcpudp == nil || debug.Sensitivity != "sensitive" || tcpudp.Sensitivity != "sensitive" ||
+		debug.Parse != "tsv" || tcpudp.Parse != "tsv" || debug.Dir != "" || tcpudp.Dir != "" {
+		t.Fatal(logFamilies)
+	}
+	for name, want := range map[string][2]bool{
+		"4DDebugLogServer_1.txt": {true, false}, "4DDebugLog.txt": {true, false}, "4DDebugLogTool_3.txt": {true, false},
+		"4DTCPUDPLog_1.txt": {false, true}, "4DTCPUDPLog.txt": {false, true}, "4DTCPUDPLogServer_1.txt": {false, false},
+		"4DDebugLog.txt.bak": {false, false}, "4DDebugLogX_1.txt": {false, false}, "x4DTCPUDPLog.txt": {false, false},
+		"HTTPDebugLog.txt": {false, false}, "4DHTTPClientLog.txt": {false, false}, "4DSMTPLog.txt": {false, false},
+		"4DRequestsLogServer_1.txt": {false, false}, "4DDiagnosticLogServer_1.txt": {false, false}, "Logweb.txt": {false, false},
+	} {
+		if debug.re.MatchString(name) != want[0] || tcpudp.re.MatchString(name) != want[1] {
+			t.Fatal(name, want)
 		}
 	}
 	if _, err := parseLogCatalog([]byte(`{"version":1,"families":[{"id":"x","dir":"","pattern":"^a$","format":"text","sensitivity":"normal","parse":"regex"}]}`)); err == nil {
@@ -991,8 +1008,10 @@ func TestRequestAndProcessLogsAreSensitiveFamiliesWithPlainBrowsing(t *testing.T
 	for _, file := range d.files() {
 		name := file["name"].(string)
 		family[name] = file["family"].(string)
-		if _, has := file["filters"]; has && file["family"] != "4d.diagnostic" {
-			t.Fatal("a family without a parser advertised filters", file)
+		filters, has := file["filters"]
+		want := map[string]string{"4d.diagnostic": "[level time]", "4d.requests": "[time]", "4d.requests.process": "[time]"}[file["family"].(string)]
+		if has != (want != "") || (has && fmt.Sprint(filters) != want) {
+			t.Fatal("unexpected filters", file)
 		}
 	}
 	if family["4DRequestsLogServer_1.txt"] != "4d.requests" || family["4DRequestsLog_ProcessInfoServer_1.txt"] != "4d.requests.process" ||
@@ -1017,12 +1036,17 @@ func TestRequestAndProcessLogsAreSensitiveFamiliesWithPlainBrowsing(t *testing.T
 			t.Fatal("authorized operator should see", want, all)
 		}
 	}
-	// No parser: level and time filters are refused, never silently ignored.
-	for _, q := range []url.Values{{"level": {"ERROR"}, "cursor": {page["after"].(string)}, "direction": {"backward"}, "limit": {"10"}},
-		{"time": {"2026-11-26T13:53"}, "direction": {"forward"}, "limit": {"10"}}} {
-		if code, body := d.get(q); code != 400 || body["error"] != "unsupported_filter" {
-			t.Fatal(q, code, body)
-		}
+	// Tab-separated logs have timestamps but no levels: a level filter is refused, never silently ignored.
+	if code, body := d.get(url.Values{"level": {"ERROR"}, "cursor": {page["after"].(string)}, "direction": {"backward"}, "limit": {"10"}}); code != 400 || body["error"] != "unsupported_filter" {
+		t.Fatal(code, body)
+	}
+	// A time jump lands on the first data row at or after the time and skips the banner and header.
+	code, jumped := d.get(url.Values{"time": {"2026-11-26T13:53"}, "direction": {"forward"}, "limit": {"10"}})
+	if got := texts(jumped); code != 200 || len(got) != 1 || !strings.HasPrefix(got[0], "2\t2026-11-26T13:53:48.615\t") {
+		t.Fatal(code, jumped)
+	}
+	if code, jumped = d.get(url.Values{"time": {"2026-11-27T00:00"}, "direction": {"forward"}, "limit": {"10"}}); code != 200 || len(texts(jumped)) != 0 {
+		t.Fatal("a time after the log returned lines", code, jumped)
 	}
 	// Search works and is audited with a digest, not the text.
 	code, out, frame := d.search("synthetic-user", "forward", "start", false, true, "")
@@ -1040,5 +1064,104 @@ func TestRequestLogOpensAndSearchesMultibyteRows(t *testing.T) {
 	code, out, _ := d.search("日本語", "forward", "start", false, true, "")
 	if code != 200 || len(out["matches"].([]any)) != 1 {
 		t.Fatal(code, out)
+	}
+}
+
+func TestTSVTimeSearchMatchesAReferenceScan(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("Log Session Identifer\tID\tHostname\t\"synthetic-host\"\n1 nth log opened on Thursday\nsequence_number\ttime\trequest\n")
+	start := time.Date(2026, 11, 26, 10, 0, 0, 0, time.UTC)
+	var stamps []string
+	for i := 0; i < 3000; i++ {
+		at := start.Add(time.Duration(i) * 7 * time.Second).Format("2006-01-02T15:04:05.000")
+		stamps = append(stamps, at)
+		fmt.Fprintf(&b, "%d\t%s\t%s\n", i+1, at, strings.Repeat("x", 40+i%90))
+	}
+	path := filepath.Join(t.TempDir(), "4DRequestsLogServer_1.txt")
+	write(t, path, b.String())
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	info, _ := f.Stat()
+	for _, i := range []int{0, 1, 17, 999, 1500, 2998, 2999} {
+		target := stamps[i]
+		offset, err := findTime(f, info.Size(), target, tsvStamp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines, _, err := readForward(f, offset, info.Size(), 1)
+		if err != nil || len(lines) != 1 || !strings.HasPrefix(lines[0].Text, fmt.Sprintf("%d\t%s\t", i+1, target)) {
+			t.Fatal(i, offset, lines, err)
+		}
+	}
+	for text, want := range map[string]bool{"5\t2026-11-26T10:00:00.000\tx": true, "5\t2026-11-26T10:00:00\tx": true,
+		"sequence_number\ttime\trequest": false, "Log Session Identifer\tID": false, "5 2026-11-26T10:00:00.000 x": false,
+		"5\t2026-13-26T10:00:00.000\tx": false, "5\t2026-11-26T10:00:00.000": false, "x\t2026-11-26T10:00:00.000\tx": false} {
+		if _, ok := tsvStamp(text); ok != want {
+			t.Fatal(text, want)
+		}
+	}
+}
+
+// Real shapes observed on tool4d 21.1 (synthetic content): the tabular debug log and the TCP/UDP log.
+const debugLogText = "-- Startup on: Monday, November 30, 2026 10:09:30 AM --\n" +
+	"sequence_number\ttime\tprocessID\tunique_processID\tstack_level\toperation_type\toperation\toperation_parameters\tform_event\tstack_opening_sequence_number\tstack_level_execution_time\n" +
+	"1\t2026-11-30T10:09:30.141\t1\t1\t0\t1\t155\t\"\";0\t0\t\t\n" +
+	"63\t2026-11-30T10:09:30.141\t1\t1\t0\t1\t1601\t\"Length(\"synthetic secret argument\")\"\t0\t\t\n"
+
+const tcpudpLogText = "---=== Opening 4DTCPUDPLog on 2026-11-30T10:09:53.011 ===---\r\n" +
+	"1\t2026-11-30T10:09:53.013\t0.0.0.0\t48123\t\t0\tTCP\tlisten\t0\t\tListening to incoming connections\n" +
+	"2\t2026-11-30T10:09:56.040\t192.0.2.7\t59491\t192.0.2.8\t48123\tTCP\tshutdown\t0\t\tConnection shutdowned by host\n" +
+	"---=== Closing 4DTCPUDPLog ===---\r\n"
+
+func TestDebugAndTCPUDPLogsBrowseSearchAndJump(t *testing.T) {
+	f := newLogsFixture(t)
+	families, err := parseLogFamilies("dashboard.audit,4d.debug,4d.tcpudp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.logs.families = families
+	write(t, filepath.Join(f.root, "4DDebugLogServer_1.txt"), debugLogText)
+	write(t, filepath.Join(f.root, "4DTCPUDPLog_1.txt"), tcpudpLogText)
+	d := &searchFixture{&diagFixture{logsFixture: f}}
+	family := map[string]string{}
+	for _, file := range f.files() {
+		family[file["name"].(string)] = file["family"].(string)
+		if file["family"] != "dashboard.audit" && fmt.Sprint(file["filters"]) != "[time]" {
+			t.Fatal("tab-separated logs advertise only the time filter", file)
+		}
+	}
+	if family["4DDebugLogServer_1.txt"] != "4d.debug" || family["4DTCPUDPLog_1.txt"] != "4d.tcpudp" {
+		t.Fatal(family)
+	}
+	// Debug log: command arguments are visible to the authorized operator, a jump skips the banner and header.
+	opened := f.open("4DDebugLogServer_1.txt")
+	d.view = opened["view"].(string)
+	if !strings.Contains(strings.Join(texts(opened["page"].(map[string]any)), "\n"), "synthetic secret argument") {
+		t.Fatal("the authorized operator should see the operation parameters")
+	}
+	code, jumped := d.get(url.Values{"time": {"2026-11-30T10:09:30.141"}, "direction": {"forward"}, "limit": {"1"}})
+	if got := texts(jumped); code != 200 || len(got) != 1 || !strings.HasPrefix(got[0], "1\t2026-11-30T10:09:30.141\t") {
+		t.Fatal(code, jumped)
+	}
+	// TCP/UDP log: CRLF banners, tab rows with IP addresses; the CR is not shown and search finds the row.
+	opened = f.open("4DTCPUDPLog_1.txt")
+	d.view = opened["view"].(string)
+	all := texts(opened["page"].(map[string]any))
+	for _, line := range all {
+		if strings.Contains(line, "\r") {
+			t.Fatal("a carriage return reached the browser", line)
+		}
+	}
+	code, out, frame := d.search("192.0.2.8", "forward", "start", false, true, "")
+	if code != 200 || len(out["matches"].([]any)) != 1 || frame["family"] != "4d.tcpudp" || strings.Contains(fmt.Sprint(frame), "192.0.2.8") {
+		t.Fatal(code, out, frame)
+	}
+	// Banner lines have no time; the jump lands on the first data row.
+	code, jumped = d.get(url.Values{"time": {"2026-11-30T10:09:54"}, "direction": {"forward"}, "limit": {"5"}})
+	if got := texts(jumped); code != 200 || len(got) != 2 || !strings.HasPrefix(got[0], "2\t2026-11-30T10:09:56.040\t") {
+		t.Fatal(code, jumped)
 	}
 }
