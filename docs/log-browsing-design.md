@@ -269,7 +269,7 @@ need a separate decision with its own controls; masking HTTP headers is not a pr
 | Very long line | A 40 kB message was written unbroken on one line | The 16 KiB display cap and truncation marker are needed |
 | Reuse across runs | A new run appends to the same file and the sequence restarts at 1, without a banner | Line numbers are not unique in a file; time is the ordering key (and may go backwards) |
 
-Still `not_run`: 4D Server logs (`4DRequestsLog`, process info), backup journals, UTF-16 files, other platforms.
+Still `not_run`: UTF-16 files, other platforms. (4D Server request logs and the backup journal were probed later; see the Server and backup sections.)
 
 ### L0 on 4D Server 21.2 (build 21.100711, macOS ARM, 2026-11-26)
 
@@ -290,6 +290,14 @@ method's `QUIT 4D` (after the report was written; a Server shutdown quirk, not a
 L4 therefore needs: parsers for the requests and process-info TSV formats, a family entry for the process-info
 log, and an owner decision on exposing host and user names. Still `not_run`: backup journals (needs a data file and
 a backup), UTF-16, real client traffic in `4DRequestsLog`, non-macOS.
+
+### Backup journal on 4D Server 21.2 (2026-11-30)
+
+`Data/Logs/Backup Journal[001].txt`: ASCII, CRLF, free text (`*** Full Backup`, `Creating archive : <HFS path>`,
+`Scheduled ...`, `Starting yyyy/mm/dd hh:mm`, `Ending ...`), no `seq<TAB>time` rows, and it contains full HFS paths. It is **not** in
+the catalog and no family is added without an owner decision; if wanted, a sensitive plain-text family
+`^Backup Journal\[[0-9]+\]\.txt$` (brackets and a space in the name) would need only a catalog entry. Details and the backup
+scope result are in `docs/dashboard-capabilities.md`.
 
 ### L2/L3 on a real 4D host (tool4d 21.1, macOS ARM, 2026-11-26)
 
