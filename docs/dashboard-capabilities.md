@@ -217,9 +217,9 @@ then ran one `BACKUP`.
 - Backup journal text file: `Data/Logs/Backup Journal[001].txt` (the Logs folder next to the data file), ASCII with
   CRLF line endings: `*** Full Backup`, `Creating archive : <HFS path to the .4BK>`, `Scheduled <date time>`,
   `Starting <yyyy/mm/dd hh:mm>`, `Ending <yyyy/mm/dd hh:mm>`. It is free text without the `seq<TAB>time` grammar, and it
-  contains **full HFS paths** (OS user name, project location). It is not a catalog family: adding one (for example
-  `^Backup Journal\[[0-9]+\]\.txt$`, sensitive, plain paging and search) needs your decision first. The binary data
-  journal (`.4DL`, only written when journaling is enabled, which this fixture disables) is never offered.
+  contains **full HFS paths** (OS user name, project location). It is the `4d.backup.journal` catalog family (`^Backup Journal\[[0-9]+\]\.txt$`, sensitive, `authorize` required, plain paging and
+  search; added on the owner's decision). The binary data journal (`.4DL`, only written when journaling is enabled, which this
+  fixture disables) is never offered.
 
 Each coherent increment is implemented, verified, committed and reviewed/merged
 before the next PR. This document does not authorize release/version changes.
