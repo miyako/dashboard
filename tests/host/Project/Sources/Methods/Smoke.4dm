@@ -1488,6 +1488,8 @@ While (($rlService.samples<1) & ($rlService.status#"failed") & (Milliseconds<$de
 	DELAY PROCESS(Current process; 6)
 End while
 $report.restartLive:=New object("initial"; $rlService.status)
+// Diagnostic only (not in the contract): the service error after each phase explains a failed restart.
+$report.restartLiveDiagnostic:=New collection
 If ($rlService.status="running")
 	$rlFirstUrl:=$rlService.url
 	$rlPort:=$rlService.port
@@ -1516,6 +1518,7 @@ If ($rlService.status="running")
 	$report.restartLive.crash:=New object("status"; $rlService.status; "restarts"; $rlService.restarts; "reason"; $rlService.lastRestartReason; \
 		"newUrl"; ($rlService.url#$rlFirstUrl) & ($rlService.url#""); "sampling"; ($rlService.samples>$rlSamples); \
 		"oldUrlClosed"; (Operator_http("GET"; $rlOrigin+"/app.js"; New object; "").status=0))
+	$report.restartLiveDiagnostic.push(New object("phase"; "crash"; "status"; $rlService.status; "error"; String($rlService.error)))
 	// 2. Hang: SIGSTOP; liveness (15 s) closes stdin, forces after 3.5 s, then restarts.
 	$rlPid:=Restart_pid($rlService.port)
 	Restart_signal("-STOP"; $rlPid)
@@ -1524,6 +1527,7 @@ If ($rlService.status="running")
 		DELAY PROCESS(Current process; 6)
 	End while
 	$report.restartLive.hung:=New object("status"; $rlService.status; "restarts"; $rlService.restarts; "reason"; $rlService.lastRestartReason)
+	$report.restartLiveDiagnostic.push(New object("phase"; "hung"; "status"; $rlService.status; "error"; String($rlService.error)))
 	Restart_signal("-9"; $rlPid)
 	// 3. Budget: max 2 in the window, so the next crash fails the dashboard.
 	Restart_signal("-9"; Restart_pid($rlService.port))
@@ -1533,6 +1537,7 @@ If ($rlService.status="running")
 	End while
 	$report.restartLive.limit:=New object("status"; $rlService.status; "finished"; $rlService.finished; "restarts"; $rlService.restarts; \
 		"limitError"; (Position("Dashboard CLI restart limit reached (crashed)"; $rlService.error; *)=1))
+	$report.restartLiveDiagnostic.push(New object("phase"; "limit"; "status"; $rlService.status; "error"; String($rlService.error)))
 End if
 $rlTool.stop()
 $deadline:=Milliseconds+15000
