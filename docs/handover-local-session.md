@@ -1,20 +1,20 @@
 # Handover: continue `miyako/dashboard` on the Mac (local session)
 
-Written 2026-11-25 at the end of a cloud session; refreshed 2026-11-26 after the local Mac session. The cloud session could not run 4D (Linux container), so everything below that needs a real 4D runtime is still open. The source of truth is GitHub, not this file: re-check it before acting.
+Written 2026-11-25 at the end of a cloud session; refreshed 2026-11-26 and again 2026-12-03 after the local Mac sessions. The current handover issue is **#47** (it supersedes the snapshot in the now closed #29, whose constraints and owner decisions still apply). The source of truth is GitHub, not this file: re-check it before acting.
 
 ## Start here (copy this into the local session)
 
-> Take over `miyako/dashboard`. Read `AGENTS.md`, issue #29 (the handover and constraints) and `docs/log-browsing-design.md` first, then re-check `main`, releases, CI, issues and PRs, since they may have moved. Run `python3 scripts/doctor.py --root .`, then the local acceptance run, and report what `passed`, `failed` and `not_run`. After that continue with the open items in the order given in the section "What is left". One bounded change at a time, small PRs, only open a PR when I ask. Never bump a version, dispatch Build, create or move a tag, touch signing secrets or publish a release unless I explicitly say so.
+> Take over `miyako/dashboard`. Read `AGENTS.md`, issue #47 (the current handover), the closed issue #29 (constraints and owner decisions) and `docs/log-browsing-design.md` first, then re-check `main`, releases, CI, issues and PRs, since they may have moved. Run `python3 scripts/doctor.py --root .`, then the local acceptance run, and report what `passed`, `failed` and `not_run`. Then wait for me to pick the next item from "What is left". One bounded change at a time, small PRs, only open a PR when I ask. Never bump a version, dispatch Build, create or move a tag, touch signing secrets or publish a release unless I explicitly say so.
 
-## State at hand-off (refreshed 2026-11-26, local Mac session)
+## State at hand-off (refreshed 2026-12-03, local Mac session)
 
 | Item | Value |
 | --- | --- |
-| `main` | `86990d4` (merge of #43). Re-check. |
-| Latest release | `0.1.9`, published **unsigned**. Nothing was released, tagged, bumped or signed in either session. |
+| `main` | `7214393` (merge of #46). Re-check. |
+| Latest release | `0.1.9`, published **unsigned**; source version still `0.1.9`. Nothing was released, tagged, bumped or signed in these sessions. |
 | Release policy | `release-policy.json` is `["*"]`: every future Build must be Apple-signed and notarized. Credentials are user-owned (see AGENTS.md). |
-| Compiler pin | tool4d 21.1, build 100562, macOS ARM (`package.json` `tool`). Local run used Go 1.27.4 (CI pins 1.26.10). |
-| Open issue | #29 (the handover issue). No open PRs from this work. |
+| Compiler pin | tool4d 21.1, build 100562, macOS ARM (`package.json` `tool`). CI pins Go 1.26.10. |
+| Open issue | #47 (the handover issue). #29 is closed. No open PRs. |
 
 ### Merged in the local session (all with green CI, including the hosted tool4d `assembly` job)
 
@@ -28,6 +28,10 @@ Written 2026-11-25 at the end of a cloud session; refreshed 2026-11-26 after the
 | #42 | Log L4 follow-up: `parse: "tsv"` (time jump from the time column, no level filter; the browser hides the level control) for the request and process-info logs |
 | #43 | Log L4, last families: `4d.debug` (operation parameters carry exact command arguments) and `4d.tcpudp` (IP addresses and ports), both sensitive, `authorize`-gated and audited. Probed on tool4d 21.1; TCP/UDP payload rows were not observed |
 | #39 | Docs: Dependency Manager install of the published 0.1.9 release (plus `workers` 20.0.23, `tcp` 20.0.14) on 4D Server 21.2: `loaded` and `found`, bundled CLI runs |
+| #40 | Docs: the 2026-11-26 refresh of this file |
+| #44 | Docs: backup scope gate B0 **passed** on 4D Server 21.2 with a synthetic data file (component `backup.*` equals host `BACKUP INFO`); backup journal format |
+| #45 | Log family `4d.backup.journal` (`^Backup Journal\[[0-9]+\]\.txt$`, sensitive, `authorize`-gated, plain paging and search), on owner decision |
+| #46 | Host test: diagnostic-only `restartLiveDiagnostic` (service status and error after each restart phase), not part of the contract |
 
 ### Evidence matrix (revision `main` after #37, tool4d 21.1 build 100562, macOS ARM)
 
@@ -43,6 +47,8 @@ Written 2026-11-25 at the end of a cloud session; refreshed 2026-11-26 after the
 | Assembly, source host, compile, package, compiled host (tool4d) | passed |
 | 4D Server 21.2, compiled package smoke test | exploratory only (exit 139 after `QUIT 4D`; contract is tool4d-specific) |
 | Dependency Manager install, Server 21.2 macOS ARM, unsigned 0.1.9 | passed (install and CLI launch only) |
+| Backup host targeting, Server 21.2 macOS ARM, synthetic data (#44) | passed |
+| Hosted CI on `main` 7214393 (native CLI x3, assembly with tool4d host tests) | passed |
 | 4D IDE, real clients, Windows 4D, native Intel 4D | not_run |
 | Signing and notarization | not_run (0.1.9 predates signing) |
 
@@ -52,20 +58,23 @@ sequence; 4D Server's request and process-info logs are TSV with a banner that c
 
 ## What is left
 
-1. **Log L4 is built** for the request, process-info, debug and TCP/UDP logs (#41 to #43). Not verified: TCP/UDP payload rows (the loopback
-   probe produced no data rows), a debug or request log written by 4D Server while a client is connected, rotated or UTF-16 files,
-   Windows, a real-browser render of the Logs tab. Per-column filters are deliberately not built (free-form request text has no
-   closed value list). HTTP/web, HTTP client, mail and ORDA logs stay excluded (Logweb contains cookies).
-2. **Backup journals** (L0): needs a disposable data file and a backup; synthetic project only, never user data.
-3. **Further administration**, one action at a time, only with owner approval (`docs/admin-actions-design.md`).
-4. **More deployment evidence**: the live monitoring service on 4D Server with a real data file and real clients, the 4D
+1. **More deployment evidence**: the live monitoring service on 4D Server with a real data file and real clients, the 4D
    IDE, Windows and native Intel 4D. Record unavailable ones as `not_run`.
+2. **Further administration**, one action at a time, only with owner approval (`docs/admin-actions-design.md`). `backup.start`
+   additionally needs real clients and a recovery plan; nothing in the product starts a backup.
+3. **Log gaps**: the catalog has 7 families (#41 to #45). Not verified: TCP/UDP payload rows, a debug or request log written by
+   4D Server while a client is connected, rotated or UTF-16 files, Windows, a real-browser render of the Logs tab, DEBUG/TRACE
+   lines written by 4D itself. Per-column filters are deliberately not built. HTTP/web, HTTP client, mail and ORDA logs stay
+   excluded (Logweb contains cookies).
+4. **Known flake**: `/restartLive` failed once in the compiled host (run 46894730589 attempt 1: one restart, then `failed`, no
+   new URL) against seven passes on the same code. Root cause unknown. If it recurs, read `restartLiveDiagnostic` in that
+   attempt's `component-acceptance-diagnostics` artifact (a rerun adds a second artifact with the same name).
 5. **Hosted CI, signing and release**: a signed Build is the owner's call (secrets are user-owned; never dispatch Build or bump
    a version without explicit instruction).
-6. **UTF-16 diagnostic files** (shown with replacement characters) and **DEBUG/TRACE lines written by 4D itself** remain unobserved.
 
-## Constraints to keep (condensed from #29 and AGENTS.md)
+## Constraints to keep (condensed from #29, #47 and AGENTS.md)
 
+- Do not start or kill the owner's own 4D or 4D Server processes; use disposable synthetic fixtures.
 - Monitoring stays read-only; operator mode is off by default, closed action catalog, host allowlist, per-action authorization, single-use confirmations, audit before action (fail closed), no arbitrary method/SQL/shell/path/PID/session execution, **never auto-retry non-idempotent actions** (timeout means `outcome_unknown`).
 - Rejected proposals in #20 stay rejected. License refresh stays excluded. Backup metrics stay unsupported until a real host proves data-file targeting.
 - Logs are sensitive free text: operator-only, family-allowlisted, host-authorized and audited, confined to the host Logs folder, no export, no generic redaction claim. Do not put real logs in issues, artifacts, tests or screenshots.
