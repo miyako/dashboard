@@ -309,6 +309,9 @@ behave the same way. The debug log's `operation_parameters` column holds the **e
 the text of `LOG EVENT` messages**, and the TCP/UDP log holds local and remote IP addresses and ports; both
 therefore require `authorize`, are never masked, and are audited on every open and search. A host should enable
 them only when it intends operators to see that.
+`"4d.backup.journal"` (the backup journal text file, `Backup Journal[NNN].txt` in the Logs folder) is a plain-text family with paging and
+search only. It holds **full HFS paths** (OS user name, project and archive locations), so it is sensitive, requires `authorize` and is
+audited like the others. The binary data journal (`.4DL`) is never offered.
 Every opened log (the audit log too) also has a plain-text **search** (at most 128 characters, never a
 pattern): up to 200 matches and 64 MiB read per request, newest or oldest first, with a continuation, at most
 30 searches a minute and one at a time per operator session. Each search request is approved and recorded

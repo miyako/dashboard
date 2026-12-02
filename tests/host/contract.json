@@ -3197,6 +3197,7 @@
             }
           },
           "catalog": [
+            "4d.backup.journal",
             "4d.debug",
             "4d.diagnostic",
             "4d.requests",

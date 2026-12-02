@@ -121,6 +121,7 @@ A `cli/logs.json` catalog (byte-identical copy in the component, like `actions.j
 | `4d.debug` | `^4DDebugLog(Server\|Tool)?(_\d+)?\.txt$` | banner, TSV header, rows | **sensitive (parameters)** | opt-in, `authorize` required |
 | `4d.requests` | `^4DRequestsLog(Server)?(_\d+)?\.txt$` | header, TSV | **sensitive (SQL, logins)** | opt-in, `authorize` required |
 | `4d.requests.process` | `^4DRequestsLog_ProcessInfo(Server)?(_\d+)?\.txt$` | header, TSV | **sensitive (IPs, users)** | opt-in, `authorize` required |
+| `4d.backup.journal` | `^Backup Journal\[\d+\]\.txt$` | CRLF free text, no columns | **sensitive (HFS paths, OS user)** | opt-in, `authorize` required, plain paging and search |
 | `4d.tcpudp` | `^4DTCPUDPLog(_\d+)?\.txt$` | TSV-like | sensitive (payload bytes) | opt-in, `authorize` required |
 | **excluded** | `HTTPDebugLog*`, `4DHTTPClientLog*`, `4DSMTPLog*`, `4DPOP3Log*`, `4DIMAPLog*`, ORDA request logs, **`Logweb*.txt` (WLF logs cookies; L0)** | | **secret-bearing** | not offered |
 

@@ -142,7 +142,7 @@ func texts(page map[string]any) []string {
 
 func TestLogCatalogAndRoot(t *testing.T) {
 	diag := logFamilies["4d.diagnostic"]
-	if len(logFamilies) != 6 || logFamilies["dashboard.audit"].Dir != "dashboard" || diag == nil || diag.Sensitivity != "sensitive" || diag.Parse != "diagnostic" {
+	if len(logFamilies) != 7 || logFamilies["dashboard.audit"].Dir != "dashboard" || diag == nil || diag.Sensitivity != "sensitive" || diag.Parse != "diagnostic" {
 		t.Fatal(logFamilies)
 	}
 	for name, want := range map[string]bool{"4DDiagnosticLog.txt": true, "4DDiagnosticLog_1.txt": true, "4DDiagnosticLogTool_12.txt": true,
@@ -1163,5 +1163,43 @@ func TestDebugAndTCPUDPLogsBrowseSearchAndJump(t *testing.T) {
 	code, jumped = d.get(url.Values{"time": {"2026-11-30T10:09:54"}, "direction": {"forward"}, "limit": {"5"}})
 	if got := texts(jumped); code != 200 || len(got) != 2 || !strings.HasPrefix(got[0], "2\t2026-11-30T10:09:56.040\t") {
 		t.Fatal(code, jumped)
+	}
+}
+
+const backupJournalText = "*** Full Backup\r\n" +
+	"Creating archive : Macintosh HD:Users:synthetic:Archives:Sample[0001].4BK\r\n" +
+	"Starting 2026/11/30 10:09\r\n" +
+	"Ending 2026/11/30 10:10\r\n"
+
+func TestBackupJournalIsASensitivePlainFamily(t *testing.T) {
+	journal := logFamilies["4d.backup.journal"]
+	if journal == nil || journal.Sensitivity != "sensitive" || journal.Parse != "" || journal.Dir != "" {
+		t.Fatal(journal)
+	}
+	for name, want := range map[string]bool{
+		"Backup Journal[001].txt": true, "Backup Journal[12].txt": true, "Backup Journal.txt": false,
+		"Backup Journal[a].txt": false, "Backup Journal[001].txt.bak": false, "backup journal[001].txt": false,
+	} {
+		if journal.re.MatchString(name) != want {
+			t.Fatal(name, want)
+		}
+	}
+	f := newLogsFixture(t)
+	families, err := parseLogFamilies("dashboard.audit,4d.backup.journal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.s.logs.families = families
+	write(t, filepath.Join(f.root, "Backup Journal[001].txt"), backupJournalText)
+	d := &searchFixture{&diagFixture{logsFixture: f}}
+	opened := f.open("Backup Journal[001].txt")
+	d.view = opened["view"].(string)
+	page := texts(opened["page"].(map[string]any))
+	if len(page) != 4 || !strings.Contains(strings.Join(page, "\n"), "Users:synthetic") || strings.Contains(strings.Join(page, ""), "\r") {
+		t.Fatal(page)
+	}
+	code, out, frame := d.search("Archives", "forward", "start", false, true, "")
+	if code != 200 || len(out["matches"].([]any)) != 1 || frame["family"] != "4d.backup.journal" || strings.Contains(fmt.Sprint(frame), "Archives") {
+		t.Fatal(code, out, frame)
 	}
 }
