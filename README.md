@@ -8,8 +8,9 @@ started or used**.
 Monitoring is read-only: measurements, local process/session summaries,
 refresh, bounded history and light/dark/system appearance. Separately enabled,
 guarded **operator mode** (off by default) adds a closed action catalog (see
-[Operator mode](#operator-mode-off-by-default)) and a log browser limited to
-the dashboard's own audit log and, with the host's approval formula, 4D's diagnostic log. No arbitrary method, SQL, shell, file path or
+[Operator mode](#operator-mode-off-by-default)) and a log browser over a closed
+list of seven log families: the dashboard's own audit log and, only with the host's approval formula, 4D's diagnostic,
+debug, request, request process-info, TCP/UDP and backup-journal logs. No arbitrary method, SQL, shell, file path or
 process/session selector is ever executed.
 The researched [capability inventory and ordered roadmap](docs/dashboard-capabilities.md)
 separates 21 LTS observations from later APIs and future, separately gated administration.

@@ -1,8 +1,10 @@
 # CLI restart strategy (#19, part 1)
 
 Written before the implementation; it is the reference for `_DashboardAgent` and the host tests.
+**Implemented** (PR #25): the backoff, budget and classification below are what `_DashboardAgent` does
+today. "Today" describes the behavior before that change.
 
-## Today
+## Today (before PR #25)
 
 A CLI that exits unexpectedly fails the dashboard. Nothing restarts it, and the host has to call
 `start()` again.

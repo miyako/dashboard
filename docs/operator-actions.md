@@ -1,12 +1,13 @@
 # Operator action contract (M3, M4)
 
-Operator mode is **off by default**. The catalog holds three actions, each
-enabled only when the host lists it: `operator.noop` (changes nothing),
-`monitor.cadence` and `monitor.diagnostics` (M4 monitor controls, section 7).
-These are monitor controls, not database or server administration; no
-high-risk mutator exists.
+Operator mode is **off by default**. The catalog (`cli/actions.json`) now holds seven actions, each
+enabled only when the host lists it: `operator.noop` (changes nothing), the test actions
+`operator.sleep` and `operator.exclusiveSleep` (section 8), the monitor controls
+`monitor.cadence` and `monitor.diagnostics` (section 7), and the cache actions
+`cache.flush` and `cache.size` (section 9). No other database or server administration exists;
+backup, session and process actions are not implemented.
 
-This contract was written before the implementation and is the reference for
+This contract was first written, for the three actions of M3/M4, before the implementation and is the reference for
 both the Go CLI (`cli/operator.go`) and the 4D component
 (`_DashboardOperator.4dm`). Owner decisions recorded here:
 

@@ -1,7 +1,9 @@
 # Administrative actions: design for the next phase
 
 Status: **A0 (foundations) implemented**, plus the first real actions `cache.flush` and `cache.size`
-(section 9 of `docs/operator-actions.md`; both off unless the host lists them). The rest of A1–A3 is not started. See section 8 of `docs/operator-actions.md`. This
+(section 9 of `docs/operator-actions.md`; both off unless the host lists them). The rest of A1–A3 is not started. Backup scope gate B0 has since **passed** on 4D Server 21.2 with a synthetic
+data file (`docs/dashboard-capabilities.md`), but A3 still needs real client fixtures, a recovery plan and an owner decision;
+nothing in the product starts a backup. See section 8 of `docs/operator-actions.md`. This
 builds on the operator pipeline from M3/M4 (`docs/operator-actions.md`) and keeps
 every existing guarantee: off by default, closed catalog, single-use bound
 confirmation, fail-closed audit and no automatic retry.
