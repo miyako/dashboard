@@ -1203,3 +1203,97 @@ func TestBackupJournalIsASensitivePlainFamily(t *testing.T) {
 		t.Fatal(code, out, frame)
 	}
 }
+
+// Observed on tool4d 21.1 (2026-12-04, 4D.TCPConnection over loopback, synthetic payload, addresses replaced):
+// send and receive rows carry the byte count, a hex dump of the first 10 bytes and the same bytes as printable
+// ASCII, with '.' for anything else (tab, newline, NUL, non-ASCII), so a payload never splits or corrupts a row.
+const tcpudpPayloadText = "---=== Opening 4DTCPUDPLog on 2026-12-04T00:05:36.066 ===---\r\n" +
+	"7\t2026-12-04T00:05:36.068\t192.0.2.7\t50396\t192.0.2.8\t18090\tTCP\topen\t0\t\tConnection successfully established without encryption\n" +
+	"8\t2026-12-04T00:05:36.068\t192.0.2.7\t50396\t192.0.2.8\t18090\tTCP\tsend\t12\t41 09 0A 00 FF 1B 0D C3 42 7F A.......B.\tSending data...\n" +
+	"10\t2026-12-04T00:05:36.069\t192.0.2.7\t50396\t192.0.2.8\t18090\tTCP\treceive\t17\t53 59 4E 54 48 45 54 49 43 2D SYNTHETIC-\tData successfully received\n" +
+	"11\t2026-12-04T00:05:36.070\t192.0.2.7\t50396\t192.0.2.8\t18090\tTCP\tclose\t0\t\tConnection closed by peer\n" +
+	"---=== Closing 4DTCPUDPLog ===---\r\n"
+
+func TestTCPUDPPayloadRows(t *testing.T) {
+	f := newLogsFixture(t)
+	families, _ := parseLogFamilies("dashboard.audit,4d.tcpudp")
+	f.s.logs.families = families
+	write(t, filepath.Join(f.root, "4DTCPUDPLog_1.txt"), tcpudpPayloadText)
+	d := &searchFixture{&diagFixture{logsFixture: f}}
+	opened := f.open("4DTCPUDPLog_1.txt")
+	d.view = opened["view"].(string)
+	all := texts(opened["page"].(map[string]any))
+	if len(all) != 6 {
+		t.Fatal(all)
+	}
+	for _, line := range all[1:5] {
+		if fields := strings.Split(line, "\t"); len(fields) != 11 {
+			t.Fatal("a payload row should keep its 11 columns", len(fields), line)
+		}
+	}
+	// The printable payload preview is searchable, so the family stays sensitive.
+	code, out, _ := d.search("SYNTHETIC-", "forward", "start", false, true, "")
+	if matches := out["matches"].([]any); code != 200 || len(matches) != 1 ||
+		!strings.Contains(matches[0].(map[string]any)["text"].(string), "\treceive\t17\t") {
+		t.Fatal(code, out)
+	}
+	code, jumped := d.get(url.Values{"time": {"2026-12-04T00:05:36.069"}, "direction": {"forward"}, "limit": {"1"}})
+	if got := texts(jumped); code != 200 || len(got) != 1 || !strings.HasPrefix(got[0], "10\t") {
+		t.Fatal(code, jumped)
+	}
+}
+
+// 4D rotates by starting a new numbered file, not by renaming: an open view stays valid, follow sees no more lines,
+// and the file map lists the newer sibling first so the operator can reopen it.
+func TestFourDStyleRotationKeepsTheOldViewAndListsTheNewFileFirst(t *testing.T) {
+	d := newDiagFixture(t, "1 2026-12-04T10:00:00.000 [x] INFO - first\n2 2026-12-04T10:00:01.000 [x] INFO - second\n")
+	old := filepath.Join(d.root, "4DDiagnosticLogTool_1.txt")
+	past := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(old, past, past); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(d.root, "4DDiagnosticLogTool_2.txt"), "1 2026-12-04T10:05:00.000 [x] INFO - after rotation\n")
+	var order []string
+	for _, file := range d.files() {
+		if file["family"] == "4d.diagnostic" {
+			order = append(order, file["name"].(string))
+		}
+	}
+	if fmt.Sprint(order) != "[4DDiagnosticLogTool_2.txt 4DDiagnosticLogTool_1.txt]" {
+		t.Fatal("newest first", order)
+	}
+	code, page := d.get(url.Values{"cursor": {d.firstCursor(t)}, "direction": {"forward"}, "limit": {"10"}})
+	if got := texts(page); code != 200 || len(got) != 2 || page["atEnd"] != true {
+		t.Fatal("the old view still pages to its end", code, page)
+	}
+	code, tail := d.get(url.Values{"cursor": {page["after"].(string)}, "direction": {"forward"}, "limit": {"10"}})
+	if code != 200 || len(tail["lines"].([]any)) != 0 {
+		t.Fatal("follow on the old file sees nothing from the new one", code, tail)
+	}
+}
+
+func TestLogEncodings(t *testing.T) {
+	// A UTF-8 byte order mark (4D's File.setText(...; "UTF-8") writes one) is not shown and does not hide line 1
+	// from the level filter, the time jump or search.
+	d := newSearchFixture(t, "\xEF\xBB\xBF1 2026-12-04T10:00:00.000 [x] ERROR - first\n2 2026-12-04T10:00:01.000 [x] INFO - second\n")
+	code, page := d.get(url.Values{"level": {"ERROR"}, "cursor": {d.firstCursor(t)}, "direction": {"forward"}, "limit": {"5"}})
+	if got := texts(page); code != 200 || len(got) != 1 || got[0] != "1 2026-12-04T10:00:00.000 [x] ERROR - first" {
+		t.Fatal(code, page)
+	}
+	code, page = d.get(url.Values{"time": {"2026-12-04T10:00:00"}, "direction": {"forward"}, "limit": {"1"}})
+	if got := texts(page); code != 200 || len(got) != 1 || !strings.HasPrefix(got[0], "1 ") {
+		t.Fatal(code, page)
+	}
+	if code, out, _ := d.search("1 2026", "forward", "start", false, true, ""); code != 200 || len(out["matches"].([]any)) != 1 {
+		t.Fatal(code, out)
+	}
+	// UTF-16 (either byte order) is refused after authorization rather than shown as garbage.
+	for name, bom := range map[string]string{"4DDiagnosticLogTool_7.txt": "\xFF\xFE", "4DDiagnosticLogTool_8.txt": "\xFE\xFF"} {
+		write(t, filepath.Join(d.root, name), bom+"1\x00 \x00\n\x00")
+		d.answer(true, "")
+		w := d.c.call("POST", "logs/open", `{"file":"`+d.fileID(name)+`"}`)
+		if w.Code != 422 || decode(t, w)["error"] != errEncoding {
+			t.Fatal(name, w.Code, w.Body)
+		}
+	}
+}
