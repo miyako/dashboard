@@ -133,6 +133,7 @@ const DashboardOperator = (() => {
     invalid_filter: 'that level is not available',
     unsupported_filter: 'this log has no levels or times to filter',
     line_too_long: 'a line in this log is too long to page through',
+    unsupported_encoding: 'this log is UTF-16, which the viewer does not read',
   };
   function logReason(code) { return logReasons[code] || reason(code); }
   function logsQuery(view, cursor, direction, limit, level) {

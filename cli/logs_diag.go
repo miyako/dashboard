@@ -172,7 +172,7 @@ func backwardBlock(f *os.File, before int64) ([]logLine, int64, error) {
 		if offset >= start+int64(len(buf)) {
 			break
 		}
-		text, truncated := lineText(raw)
+		text, truncated := lineAt(raw, offset)
 		lines = append(lines, logLine{Text: text, Truncated: truncated, offset: offset})
 		offset += int64(len(raw)) + 1
 	}

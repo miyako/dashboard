@@ -55,8 +55,9 @@ What this means for the design:
   The tabular debug log is a free-text banner, then a TSV header, then rows. Some logs are
   JSON Lines.
 - **Timestamps have no time zone.** Any jump-to-time must use the host's local time and say so.
-- **Encoding.** These samples are ASCII/UTF-8. Invalid bytes become U+FFFD, and a UTF-16 BOM is
-  decoded. Each displayed line is capped at 16 KiB, with an explicit truncation marker.
+- **Encoding.** These samples are ASCII/UTF-8. Invalid bytes become U+FFFD. (This design first said a
+  UTF-16 BOM would be decoded; as built, a UTF-16 file is refused, see "Log gaps closed on 2026-12-04".)
+  Each displayed line is capped at 16 KiB, with an explicit truncation marker.
 - Still **to confirm** on full 4D: the web access log and backup journal names and formats, which
   the reference page does not cover.
 
@@ -338,9 +339,34 @@ were not observed to carry one. Still `not_run`: WARN/INFO/DEBUG/TRACE in 4D-wri
   - Both rows start `seq<TAB>time<TAB>`, so they use `parse: "tsv"` (time jump, no level). Catalog patterns
     `^4DDebugLog(Server|Tool)?(_\d+)?\.txt$` and `^4DTCPUDPLog(_\d+)?\.txt$`. The CR of the CRLF banners never reaches the browser.
   - Same controls as the other sensitive families: `authorize` required, every open and search audited, never masked.
-- Not verified: payload rows of the TCP/UDP log, `4DDebugLog` written by 4D Server, rotated or UTF-16 files, Windows.
-  Still never offered: Logweb, HTTP debug and client, SMTP/POP3/IMAP and ORDA request logs. Not verified: real client traffic in the
-  request log, 4D Server writing these files while the dashboard reads them, Windows.
+- Not verified: `4DDebugLog` written by 4D Server, real client traffic in the request log, 4D Server writing these files while
+  the dashboard reads them, Windows. (Payload rows, rotation, encodings and the browser are covered in the next section.)
+  Still never offered: Logweb, HTTP debug and client, SMTP/POP3/IMAP and ORDA request logs.
+
+### Log gaps closed on 2026-12-04 (tool4d 21.1 build 100562, macOS ARM, synthetic data only)
+
+A disposable tool4d project (a renamed copy of `tests/probe`, deleted afterwards, with its Logs folder) turned on
+`Diagnostic log level` = `Log trace`, `Diagnostic log recording` and `TCPUDP log recording` (131), then made loopback
+traffic to throwaway Python servers: one `HTTP Request` and one `4D.TCPConnection` that sent a synthetic payload.
+
+| Question | Observed | Consequence |
+| --- | --- | --- |
+| TCP/UDP payload rows | `4D.TCPConnection` traffic writes `open`, `send`, `receive` and `close` rows: `seq time localIP localPort remoteIP remotePort TCP action size payload message`, 11 tab columns. `payload` is the hex of the **first 10 bytes**, a space, then the same 10 bytes as printable ASCII with `.` for anything else: a tab, newline, CR, NUL, DEL or non-ASCII byte in the payload became `.`, so the file stayed ASCII and no row was split. `HTTP Request` traffic wrote **no** TCP/UDP rows | The `parse: "tsv"` time jump and plain search work unchanged (Go test on the observed shape). Up to 10 printable payload characters per row are visible and searchable, so the family stays sensitive |
+| DEBUG/TRACE written by 4D itself | At trace level, 4D wrote its own `TRACE` lines (`[QUIC]`, `[tool4d.srvr]` with `VTCPEndPoint::Write/Read/Close` and the local and peer addresses and ports). No `DEBUG` line appeared | The `TRACE` filter matches real 4D lines. 4D's trace lines carry IP addresses and ports, which is one more reason the family is sensitive. `DEBUG` stays unobserved |
+| Rotation | 4D rotates by starting the next numbered file (`_1`, `_2`), not by renaming | Go test: the open view of the old file keeps paging, follow sees no lines from the new file, and the file map lists the newer file first. The operator reopens it from the map; nothing switches files silently |
+| UTF-8 BOM | `File.setText(...; "UTF-8")` writes one (seen in the host test); 4D's own logs were not seen with one | A BOM at the start of a file is no longer shown as U+FEFF, and line 1 now matches the level filter, the time jump and search |
+| UTF-16 | Never observed from 4D on macOS | A file starting with a UTF-16 BOM (either byte order) is refused **after** the audited open, with `422 unsupported_encoding` and the message "this log is UTF-16, which the viewer does not read", instead of being shown as garbage. Decoding UTF-16 would need its own line splitting, so it waits for a real file |
+
+Real-browser check: the real CLI over the real stdin protocol (the stand-in from `docs/handover-local-session.md`),
+synthetic files for every family, in the desktop app's built-in Chromium browser at 800 px and at 375 px in light and dark:
+the file map listed the six families present; the TCP/UDP log rendered its rows and a search stopped at 200 matches
+with "Continue searching"; the UTF-16 file showed the refusal message; the BOM file's line 1 had no U+FEFF and a time jump
+landed on it; the debug and request logs hid the level control and kept the time jump; the backup journal and audit log
+hid both; at 375 px the page did not scroll sideways. That check found and fixed one bug: a failed **open** showed the raw
+error code (for example `host_denied`) instead of its message; it now uses the same messages as search.
+
+Still `not_run`: Windows and Intel 4D, UTF-16 files written by 4D, `DEBUG` lines written by 4D, 4D Server writing these
+logs under real client traffic.
 
 ## 10. Owner decisions (recorded: the recommended defaults were accepted)
 

@@ -82,6 +82,7 @@ test('log viewer builds filtered and time-jump queries', () => {
   assert.deepEqual(Object.fromEntries(new URLSearchParams(operator.logsJumpQuery('v', '2026-11-15T10:30:15', 200, 'WARN'))), { view: 'v', time: '2026-11-15T10:30:15', limit: '200', level: 'WARN' });
   assert.equal(new URLSearchParams(operator.logsJumpQuery('v', '2026-11-15T10:30', 200)).has('level'), false);
   assert.match(operator.logReason('invalid_time'), /valid date/);
+  assert.match(operator.logReason('unsupported_encoding'), /UTF-16/);
   assert.match(operator.logReason('unsupported_filter'), /no levels/);
   assert.match(operator.logNote({ limited: true }, false), /without finding any/);
   assert.match(operator.logNote({ limited: true }, true), /without finding more/);

@@ -515,7 +515,7 @@ async function openLog(file) {
     $('log-title').textContent = opened.file.name; $('log-viewer').hidden = false;
     addLogPage(opened.page, 'forward', 'bottom');
     $('log-note').textContent = `Showing the last ${opened.page.lines.length} lines.`;
-  } catch (error) { $('log-note').textContent = `Not opened: ${error.message}`; }
+  } catch (error) { $('log-note').textContent = `Not opened: ${DashboardOperator.logReason(error.code) || error.message}`; }
 }
 $('log-older').addEventListener('click', async () => {
   if (!logState.view) return;

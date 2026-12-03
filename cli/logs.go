@@ -44,6 +44,7 @@ const (
 	errTruncated      = "truncated"
 	errInvalidCursor  = "invalid_cursor"
 	errUnknownLogFile = "unknown_log_file"
+	errEncoding       = "unsupported_encoding"
 )
 
 type logFamily struct {
@@ -301,6 +302,26 @@ type logLine struct {
 	offset    int64
 }
 
+var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
+
+// lineAt is lineText for the line starting at offset: a UTF-8 byte order mark opening the file is not text.
+func lineAt(raw []byte, offset int64) (string, bool) {
+	if offset == 0 {
+		raw = bytes.TrimPrefix(raw, utf8BOM)
+	}
+	return lineText(raw)
+}
+
+// checkEncoding refuses UTF-16 files: their lines cannot be split on a single newline byte, so paging,
+// filters and search would show garbage. No 4D-written UTF-16 log has been observed; this fails closed.
+func checkEncoding(f *os.File) error {
+	head := make([]byte, 2)
+	if n, _ := f.ReadAt(head, 0); n == 2 && (head[0] == 0xFF && head[1] == 0xFE || head[0] == 0xFE && head[1] == 0xFF) {
+		return errors.New(errEncoding)
+	}
+	return nil
+}
+
 func lineText(raw []byte) (string, bool) {
 	raw = bytes.TrimSuffix(raw, []byte("\r"))
 	truncated := len(raw) > maxLineBytes
@@ -350,7 +371,7 @@ func readForward(f *os.File, from, end int64, limit int) ([]logLine, int64, erro
 		i := bytes.IndexByte(chunk, '\n')
 		if i < 0 {
 			// A line longer than a page: show its head, then skip to its newline.
-			text, _ := lineText(chunk)
+			text, _ := lineAt(chunk, pos)
 			next, err := skipToNewline(f, pos+int64(n), end)
 			if err != nil {
 				return nil, 0, err
@@ -361,7 +382,7 @@ func readForward(f *os.File, from, end int64, limit int) ([]logLine, int64, erro
 			continue
 		}
 		for i >= 0 && len(lines) < limit {
-			text, truncated := lineText(chunk[:i])
+			text, truncated := lineAt(chunk[:i], pos)
 			lines = append(lines, logLine{Text: text, Truncated: truncated, offset: pos})
 			pos += int64(i) + 1
 			read += int64(i) + 1
@@ -560,6 +581,10 @@ func (s *service) logsOpen(w http.ResponseWriter, body []byte, logs *logsConfig,
 		return
 	}
 	defer f.Close()
+	if err := checkEncoding(f); err != nil {
+		logError(w, 422, err.Error())
+		return
+	}
 	view := &logView{token: nonce(), actor: actor, family: file.Family, name: file.Name, path: file.path, info: info}
 	logs.views[actor] = view
 	end, err := completeEnd(f, info.Size())
