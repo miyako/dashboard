@@ -4,7 +4,8 @@ Research date: 2026-11-14 JST. Target: `miyako/dashboard`, **4D 21 LTS** minimum
 This is an operational-family inventory, not every information-producing
 expression in the language and not a promise that every overload is supported.
 Business methods, private application records and generic execution are excluded.
-No administration is implemented by this inventory.
+The inventory itself implements no administration; the guarded actions that were built later are listed in
+`docs/operator-actions.md`, and the roadmap rows below record each increment as it landed.
 
 ## Evidence and status
 
