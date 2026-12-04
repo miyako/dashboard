@@ -248,11 +248,14 @@ and statuses were recorded; no token, URL or log line leaves the machine.
 | Code Editor completion of `cs.Dashboard.Dashboard` | not_run | Not checked visually. The package's `syntaxEN.json` lists the class (file evidence only). |
 | Compiled host, Server and remote clients, Windows, native Intel, Rosetta, signing, fresh DM download | not_run | Not exercised in this run. |
 
-**Finding: the viewer token reaches the 4D debug log.** With debug log recording 7 (parameters logged), 4D logs
-the component's own `New object(...)` calls with their arguments, including the private viewer URL
-(`#token=...`). The operator URL was truncated by 4D in those lines. Anyone with access to the host's Logs folder
-can then read a live viewer token. The debug log is the host's own setting and is off by default, but it is a
-supported family the operator can browse. Follow-up; not changed here.
+**Finding: the viewer token reached the 4D debug log (fixed after this run).** With debug log recording 7
+(parameters logged), 4D logs the first 100 characters of every command, method and callback argument. The component's
+own `New object(...)` status calls, its URL validation and the CLI's `ready` line carried the private viewer URL
+(`#token=...`) inside that prefix; the operator URL was cut off. Anyone with access to the host's Logs folder could read
+a live viewer token. Fixed for the next release: the ready frame now starts with a fixed padding field, the URLs are the
+last state and status properties, and validation runs only behind padding; a tool4d host test at level 7 checks that
+neither token appears. Still exposed: host code that passes the URL to a command, and any 4D version that logs more than
+100 characters per argument.
 
 Each coherent increment is implemented, verified, committed and reviewed/merged
 before the next PR. This document does not authorize release/version changes.
