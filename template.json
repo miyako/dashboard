@@ -6,6 +6,6 @@
   "cli": "dashboard",
   "language": "go",
   "feature": "Web dashboard for local 4D instance metrics over a versioned streaming protocol; read-only monitoring with separately enabled, guarded operator actions",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "feature_class": "Dashboard"
 }
