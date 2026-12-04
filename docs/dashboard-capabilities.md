@@ -222,6 +222,38 @@ then ran one `BACKUP`.
   search; added on the owner's decision). The binary data journal (`.4DL`, only written when journaling is enabled, which this
   fixture disables) is never offered.
 
+### Deployment evidence: 4D IDE 21.3 LTS (build 100715, macOS ARM, 2026-12-04)
+
+Item 1b of #47 / #49. A disposable standalone host (the `samples/crud` catalog and classes, synthetic data file:
+1 table, 5 fields, 2 indexed fields) was opened in the full **4D 21.3 LTS** IDE, interpreted (`app.compiled` false).
+The component was the exact unpacked package from local acceptance of `main` 2e4be22 (`dist/dashboard.zip`, sha256
+`8a0e92dc...8a31fe4`, 19092559 bytes; `result:"partial"`, `finished:true`, `release_ready:false`), mapped through
+`environment4d.json`; `workers` 20.0.23 and `tcp` 20.0.14 came from the Dependency Manager. The source version is
+still 0.1.9, so `version()` reports 0.1.9. The startup method set diagnostic level `Log trace`, diagnostic, request
+(28) and debug (34 = 7) recording, then called `start()` with operator mode (`operator.noop`, `monitor.cadence`,
+`monitor.diagnostics`, `authorize` formula) and all seven log families; `On Exit` called `terminate()`. Only shapes
+and statuses were recorded; no token, URL or log line leaves the machine.
+
+| Check | Status | Evidence |
+| --- | --- | --- |
+| Dependency Manager install of release 0.1.9 in the IDE | passed | Separate disposable host: lock file `loaded`/`found` for all three at the exact tags and archive URLs; `version()` returned `{"protocol":1,"version":"0.1.9"}`; exit 0 after `QUIT 4D` (no 139). Resolved from the existing DM cache, not a fresh download. |
+| Start, readiness and port check | passed | CLI is a child of the 4D process; `running` with `portCheck` `available`/`listening`. |
+| Browser views on standalone | passed | Header "standalone / macOS (not automatically server-wide)"; 18 processes (names redacted); sessions unavailable ("server-only"); DB parameters, web fields (`web.running` false), schema counts, encryption false and license product available; backup fields unsupported, as documented. Measured cadence 2.0 s. Address bar cleared of the token. |
+| One hour of history | passed | `GET /api/history` after 62 min: 1800 raw points (the 1 h cap), every interval 2 s, no null; 63 minute buckets from the start with no gaps; the 1 h range picker drew it with the recording-start note. |
+| CLI crash and restart | passed | `kill -9` of only the dashboard CLI child: `restarting`, then `running` 2 s later on a new port with a new token; the old URL refused connections; the new run's history started at the restart. Instance `epoch` unchanged, as `docs/restart-strategy.md` defines. |
+| Stop through `On Exit` | passed | Two quits from the IDE menu and one `QUIT 4D`: `terminate()` true (3623, 431 and 3019 ms), `stopped` with `finished:true`, CLI gone, 4D exit 0. |
+| `dashboard.audit`, `4d.diagnostic`, `4d.debug` families | passed | Files `4DDiagnosticLog_1.txt` (ASCII, 4D's own `TRACE` lines; the level filter showed them) and `4DDebugLog_1.txt` (UTF-8, `-- Startup on:` banner plus tab header; time jump and plain-text search worked). Each open and search called `authorize` with tier `logs`; `audit.jsonl` holds one record per call, without the search text. |
+| Debug log rotation under real 4D | passed | Rotated at about 10 MB: `4DDebugLog_1.txt` stayed, `4DDebugLog_2.txt` starts with data rows (no banner or header). |
+| `4d.requests`, `4d.requests.process`, `4d.tcpudp`, `4d.backup.journal` | not_run | Standalone 4D wrote no request or process-info log even with selector 28 on; no TCP/UDP or backup journal was produced. |
+| Code Editor completion of `cs.Dashboard.Dashboard` | not_run | Not checked visually. The package's `syntaxEN.json` lists the class (file evidence only). |
+| Compiled host, Server and remote clients, Windows, native Intel, Rosetta, signing, fresh DM download | not_run | Not exercised in this run. |
+
+**Finding: the viewer token reaches the 4D debug log.** With debug log recording 7 (parameters logged), 4D logs
+the component's own `New object(...)` calls with their arguments, including the private viewer URL
+(`#token=...`). The operator URL was truncated by 4D in those lines. Anyone with access to the host's Logs folder
+can then read a live viewer token. The debug log is the host's own setting and is off by default, but it is a
+supported family the operator can browse. Follow-up; not changed here.
+
 Each coherent increment is implemented, verified, committed and reviewed/merged
 before the next PR. This document does not authorize release/version changes.
 
