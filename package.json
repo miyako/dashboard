@@ -1,6 +1,6 @@
 {
   "name": "dashboard",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "private": true,
   "description": "Web dashboard for local 4D instance metrics over a versioned streaming protocol; read-only monitoring with separately enabled, guarded operator actions",
   "license": "MIT",
