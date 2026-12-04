@@ -12,7 +12,16 @@ or function: `onStatus(status : Object; monitor : cs.Dashboard.Dashboard)`.
 It is invoked with `This` bound to the listener. Status snapshots contain
 `kind,status,url,error,samples,epoch,port,finished`; kinds are `starting`,
 `running`, `sample`, `failed`, `stopped`. URL contains a private authentication
-token: do not log it. `running` follows real CLI readiness and registration
+token: do not log it. `url` and `operatorUrl` are the last status properties.
+
+> **4D debug log with parameters.** With `SET DATABASE PARAMETER(Debug log
+> recording; 7)`, 4D logs the first 100 characters of every command, method and
+> callback argument. The component keeps the private URLs out of those
+> prefixes (verified by a host test at level 7), but this relies on 4D's
+> observed limit, and any host code that passes `$status.url` or
+> `operatorUrl` to a command (`OPEN URL`, `Substring`, a method call) is logged
+> in full. Treat such a debug log, and the host Logs folder, as containing the
+> private URLs. `running` follows real CLI readiness and registration
 of the same worker at its real listening port through `cs.workers.worker`.
 No fake/fixed registry port replaces OS-assigned port zero.
 The running event includes `portCheck:{availability,listening}` from `tcp`;

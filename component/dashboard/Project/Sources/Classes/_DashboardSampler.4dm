@@ -48,7 +48,10 @@ Function _notify($kind : Text; $status : Object)
 		This.terminal:=True
 	End if
 	If ($status=Null)
-		$status:=New object("kind"; $kind; "status"; This.state.status; "url"; This.state.url; "operatorUrl"; This.state.operatorUrl; "error"; This.state.error; "samples"; This.state.samples; "epoch"; This.state.epoch; "port"; This.state.port; "finished"; This.state.finished)
+		$status:=New object("kind"; $kind; "status"; This.state.status; "error"; This.state.error; "samples"; This.state.samples; "epoch"; This.state.epoch; "port"; This.state.port; "finished"; This.state.finished)
+		// Private URLs: plain assignment, last (see _DashboardAgent.shield).
+		$status.url:=This.state.url
+		$status.operatorUrl:=This.state.operatorUrl
 	End if
 	If ($kind="running")
 		$status.portCheck:=Try(This.portStatus($status.port))

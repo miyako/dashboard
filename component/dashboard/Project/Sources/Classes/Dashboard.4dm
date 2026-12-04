@@ -14,7 +14,9 @@ Function collect()->$result : Object
 	$result:=New object("ok"; True; "value"; cs._DashboardCollector.new().snapshot())
 
 Function start($options : Object; $event : Object)->$state : Object
-	$state:=New shared object("status"; "starting"; "url"; ""; "operatorUrl"; ""; "restarts"; 0; "lastRestartReason"; ""; "error"; ""; "samples"; 0; "epoch"; Generate UUID; "port"; 0; "stopRequested"; False; "finished"; False; "callbackError"; ""; "cleanupError"; ""; "forceDrain"; False)
+	// The private URLs are the last properties: state objects are passed to CALL WORKER, and 4D's debug log
+	// with parameters records only each argument's first 100 characters.
+	$state:=New shared object("status"; "starting"; "restarts"; 0; "lastRestartReason"; ""; "error"; ""; "samples"; 0; "epoch"; Generate UUID; "port"; 0; "stopRequested"; False; "finished"; False; "callbackError"; ""; "cleanupError"; ""; "forceDrain"; False; "url"; ""; "operatorUrl"; "")
 	If (Num(Substring(Application version; 1; 2))<21)
 		Use ($state)
 			$state.status:="failed"

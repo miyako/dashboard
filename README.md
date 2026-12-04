@@ -159,6 +159,23 @@ bar. The token/session expires when the CLI stops. The component never starts
 the browser itself; the example callback above does it with `OPEN URL`, which
 returns immediately.
 
+**4D debug log.** With `SET DATABASE PARAMETER(Debug log recording; 7)` (or any
+level that logs command parameters), 4D writes the arguments of every command,
+method and callback call to `4DDebugLog_N.txt`, the first 100 characters of
+each. The component never passes `url` or `operatorUrl` on its own as an
+argument: the CLI's ready frame starts with a fixed padding field, the URLs are
+the last properties of the shared state and status objects, and the component
+validates them only behind leading padding. A real host test enables level 7,
+runs a dashboard with operator mode and a status callback, and checks that
+neither token (nor its first 12 characters) is in the debug log. This relies
+on the 100-character limit measured with tool4d 21.1 (the 4D 21.3 IDE truncated
+the same way); a 4D version that logged longer arguments would expose the URLs
+again. **Your own code** that passes the URL to a command, method or function
+(`OPEN URL($status.url)`, `Substring`, `LOG EVENT`) is logged too, and a viewer
+URL fits in 100 characters. Treat a debug log with parameters, and anyone who
+can read the host Logs folder (including the `4d.debug` log browsing family),
+as holding the private URLs, and avoid parameter logging while a dashboard runs.
+
 ```4d
 // Call during your host's shutdown handling, and whenever monitoring ends.
 $monitor.stop()
@@ -579,10 +596,11 @@ Diagnostics go to stderr **only**; stdout is reserved for typed messages.
 frames. Each producer serializes writes. A stdin protocol error is fatal, not
 silently skipped.
 
-CLI to 4D:
+CLI to 4D (`ready` keeps this field order; `padding` keeps the private URLs out
+of the argument prefix that 4D's debug log records, and 4D ignores it):
 
 ```json
-{"protocol":1,"kind":"ready","url":"http://127.0.0.1:PORT/#token=PRIVATE","version":"0.1.9"}
+{"protocol":1,"kind":"ready","version":"0.1.9","padding":"<512 spaces>","url":"http://127.0.0.1:PORT/#token=PRIVATE"}
 {"protocol":1,"kind":"request","epoch":"INSTANCE-UUID","id":"64-lowercase-hex","action":"refresh"}
 ```
 
