@@ -1,10 +1,10 @@
 # Handover: continue `miyako/dashboard` on the Mac (local session)
 
-Written 2026-11-25 at the end of a cloud session; refreshed 2026-11-26 and again 2026-12-03 after the local Mac sessions. The current handover issue is **#47** (it supersedes the snapshot in the now closed #29, whose constraints and owner decisions still apply). The source of truth is GitHub, not this file: re-check it before acting.
+**The project is on hold as of 2026-12-04.** The current handover is issue **#53**, which supersedes #47 and #49 (closed) and records the last release, the evidence matrix and all outstanding work. The constraints and owner decisions in #29 still apply. The sections below are the 2026-12-03 snapshot, kept for context; where they differ from #53, #53 wins. The source of truth is GitHub, not this file: re-check it before acting.
 
 ## Start here (copy this into the local session)
 
-> Take over `miyako/dashboard`. Read `AGENTS.md`, issue #47 (the current handover), the closed issue #29 (constraints and owner decisions) and `docs/log-browsing-design.md` first, then re-check `main`, releases, CI, issues and PRs, since they may have moved. Run `python3 scripts/doctor.py --root .`, then the local acceptance run, and report what `passed`, `failed` and `not_run`. Then wait for me to pick the next item from "What is left". One bounded change at a time, small PRs, only open a PR when I ask. Never bump a version, dispatch Build, create or move a tag, touch signing secrets or publish a release unless I explicitly say so.
+> Take over `miyako/dashboard`. Read `AGENTS.md`, issue #53 (the current handover), the closed issue #29 (constraints and owner decisions) and `docs/log-browsing-design.md` first, then re-check `main`, releases, CI, issues and PRs, since they may have moved. Run `python3 scripts/doctor.py --root .`, then the local acceptance run, and report what `passed`, `failed` and `not_run`. Then wait for me to pick the next item from "What is left". One bounded change at a time, small PRs, only open a PR when I ask. Never bump a version, dispatch Build, create or move a tag, touch signing secrets or publish a release unless I explicitly say so.
 
 ## State at hand-off (refreshed 2026-12-03, local Mac session)
 

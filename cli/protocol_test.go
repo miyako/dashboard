@@ -528,3 +528,37 @@ func TestDatabaseParameterMetricsAreAClosedTypedAllowlist(t *testing.T) {
 		t.Fatal("unavailable parameter metric rejected")
 	}
 }
+
+// The 4D debug log (Debug log recording 7) records the first 100 characters of
+// every argument; the onData event and JSON Parse input carry the ready line.
+func TestReadyFrameKeepsPrivateURLsPastDebugLogPrefix(t *testing.T) {
+	token := strings.Repeat("a", 64)
+	for _, withOperator := range []bool{false, true} {
+		s := newService("http://127.0.0.1:65535", token)
+		if withOperator {
+			s.op = newOperator(map[string]bool{"operator.noop": true})
+		}
+		var line bytes.Buffer
+		if err := json.NewEncoder(&line).Encode(newReadyFrame(s)); err != nil {
+			t.Fatal(err)
+		}
+		text := line.String()
+		first := strings.Index(text, "#token=")
+		if first < readyPadding {
+			t.Fatalf("operator=%v: private URL begins at %d, inside the first %d characters", withOperator, first, readyPadding)
+		}
+		var decoded map[string]any
+		if err := json.Unmarshal(line.Bytes(), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if decoded["kind"] != "ready" || decoded["url"] != "http://127.0.0.1:65535/#token="+token {
+			t.Fatalf("operator=%v: unexpected ready frame %v", withOperator, decoded)
+		}
+		if _, ok := decoded["operatorUrl"]; ok != withOperator {
+			t.Fatalf("operator=%v: operatorUrl presence %v", withOperator, ok)
+		}
+		if !strings.HasPrefix(text, `{"protocol":1,"kind":"ready","version":`) {
+			t.Fatalf("operator=%v: ready frame order changed: %.60s", withOperator, text)
+		}
+	}
+}

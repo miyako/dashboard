@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"time"
 	"unicode/utf8"
 )
@@ -148,14 +149,7 @@ func run(args []string, input io.Reader, output, diagnostic io.Writer) error {
 		}
 	}()
 	go func() { failures <- service.read(input) }()
-	ready := map[string]any{"protocol": 1, "kind": "ready", "url": service.origin + "/#token=" + service.token, "version": version}
-	if service.op != nil {
-		ready["operator"] = service.op.caps()
-		ready["operatorUrl"] = service.origin + "/#token=" + service.token + "&operator=" + service.op.token
-	}
-	if service.logs != nil {
-		ready["logs"] = service.logs.caps()
-	}
+	ready := newReadyFrame(service)
 	if err := service.emit(ready); err != nil {
 		return err
 	}
@@ -165,6 +159,40 @@ func run(args []string, input io.Reader, output, diagnostic io.Writer) error {
 		_ = server.Shutdown(timeout)
 	}()
 	return service.schedule(ctx, failures)
+}
+
+// readyPadding keeps the private URLs out of the argument prefix that the host's
+// 4D debug log records. With parameter logging (Debug log recording 7), 4D logs
+// the first 100 characters of every argument, including the SystemWorker onData
+// event and the JSON Parse input that carry this frame.
+const readyPadding = 512
+
+// readyFrame is ordered: Go encodes struct fields in declaration order (a map
+// would sort "operatorUrl" and "url" near the start of the line).
+type readyFrame struct {
+	Protocol    int           `json:"protocol"`
+	Kind        string        `json:"kind"`
+	Version     string        `json:"version"`
+	Operator    *operatorCaps `json:"operator,omitempty"`
+	Logs        *logsCaps     `json:"logs,omitempty"`
+	Padding     string        `json:"padding"`
+	URL         string        `json:"url"`
+	OperatorURL string        `json:"operatorUrl,omitempty"`
+}
+
+func newReadyFrame(service *service) readyFrame {
+	ready := readyFrame{Protocol: 1, Kind: "ready", Version: version, Padding: strings.Repeat(" ", readyPadding),
+		URL: service.origin + "/#token=" + service.token}
+	if service.op != nil {
+		caps := service.op.caps()
+		ready.Operator = &caps
+		ready.OperatorURL = service.origin + "/#token=" + service.token + "&operator=" + service.op.token
+	}
+	if service.logs != nil {
+		caps := service.logs.caps()
+		ready.Logs = &caps
+	}
+	return ready
 }
 
 func main() {

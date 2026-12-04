@@ -424,6 +424,15 @@
 		"lastFrameAt": {
 			"Syntax": "lastFrameAt : Real"
 		},
+		"diagnostic": {
+			"Syntax": "diagnostic : Text"
+		},
+		"command": {
+			"Syntax": "command : Text"
+		},
+		"baseEpoch": {
+			"Syntax": "baseEpoch : Text"
+		},
 		"restartAt": {
 			"Syntax": "restartAt : Real"
 		},
@@ -433,20 +442,8 @@
 		"sequence": {
 			"Syntax": "sequence : Real"
 		},
-		"diagnostic": {
-			"Syntax": "diagnostic : Text"
-		},
-		"authorize": {
-			"Syntax": "authorize : 4D.Function"
-		},
-		"closing": {
-			"Syntax": "closing : Boolean"
-		},
-		"command": {
-			"Syntax": "command : Text"
-		},
-		"baseEpoch": {
-			"Syntax": "baseEpoch : Text"
+		"shield": {
+			"Syntax": "shield : Text"
 		},
 		"logFamilies": {
 			"Syntax": "logFamilies : Collection"
@@ -480,6 +477,12 @@
 		},
 		"epoch": {
 			"Syntax": "epoch : Text"
+		},
+		"closing": {
+			"Syntax": "closing : Boolean"
+		},
+		"authorize": {
+			"Syntax": "authorize : 4D.Function"
 		},
 		"currentDirectory": {
 			"Syntax": "currentDirectory : 4D.Folder"

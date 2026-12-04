@@ -2518,6 +2518,22 @@
         }
       },
       {
+        "path": "/debugLogRedaction",
+        "equals": {
+          "status": "running",
+          "sampled": true,
+          "callbacks": true,
+          "finished": true,
+          "restored": true,
+          "tokens": true,
+          "files": true,
+          "probeLogged": true,
+          "callbackLogged": true,
+          "viewerTokenLogged": false,
+          "operatorTokenLogged": false
+        }
+      },
+      {
         "path": "/operatorLive/status",
         "equals": "running"
       },

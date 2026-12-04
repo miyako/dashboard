@@ -4,7 +4,7 @@ property state; options; event; monitor : Object
 property operator : cs._DashboardOperator
 property authorize : 4D.Function
 property busy; run : Integer
-property target; buffer; epoch; baseEpoch; diagnostic; callbackWorker; transportError; command : Text
+property target; buffer; shield; epoch; baseEpoch; diagnostic; callbackWorker; transportError; command : Text
 property sequence; lastFrameAt; restartAt; hungAt : Real
 property closing; finalized; ready; hung; restartPending; exclusiveRunning : Boolean
 property restartPolicy : Object
@@ -34,6 +34,8 @@ Class constructor($target : Text; $options : Object; $state : Object; $event : O
 	This.exclusiveRunning:=False
 	This.restartTimes:=New collection
 	This.command:=""
+	// Leading spaces that keep private URLs past the 100-character argument prefix of 4D's debug log.
+	This.shield:=" "*128
 
 Function launch()
 	var $resolved : Object
@@ -350,12 +352,15 @@ Function sample($initial : Boolean)->$ok : Boolean
 Function notify($kind : Text; $extra : Object)
 	var $status : Object
 	var $key : Text
-	$status:=New object("kind"; $kind; "status"; This.state.status; "url"; This.state.url; "operatorUrl"; This.state.operatorUrl; "error"; This.state.error; "samples"; This.state.samples; "epoch"; This.state.epoch; "port"; This.state.port; "finished"; This.state.finished; "restarts"; Num(This.state.restarts))
+	$status:=New object("kind"; $kind; "status"; This.state.status; "error"; This.state.error; "samples"; This.state.samples; "epoch"; This.state.epoch; "port"; This.state.port; "finished"; This.state.finished; "restarts"; Num(This.state.restarts))
 	If ($extra#Null)
 		For each ($key; OB Keys($extra))
 			$status[$key]:=$extra[$key]
 		End for each
 	End if
+	// Private URLs: plain assignment, last, so they never fall in the argument prefix 4D's debug log records.
+	$status.url:=This.state.url
+	$status.operatorUrl:=This.state.operatorUrl
 	CALL WORKER(This.callbackWorker; "_DashboardSample"; "notify"; This.state; This.event; This.monitor; Null; $kind; $status)
 
 Function get dataType()->$value : Text
@@ -437,19 +442,23 @@ Function onData($worker : 4D.SystemWorker; $event : Object)
 		End if
 		Case of
 			: ($message.kind="ready")
-				If (Value type($message.url)#Is text)
+				// The private URL is never a command argument by itself: 4D's debug log with parameters (level 7)
+				// records each argument's first 100 characters, so the URL is only inspected behind This.shield.
+				If (OB Get type($message; "url")#Is text)
 					This.fail("Missing dashboard URL")
 					This.stop()
 					return
 				End if
-				If (Not(Match regex("^https?://(\\[[0-9A-Fa-f:]+\\]|[0-9.]+):[0-9]+/#token=[0-9a-f]{64}$"; $message.url)))
+				var $shielded : Text
+				$shielded:=This.shield+$message.url
+				If (Not(Match regex("^ {"+String(Length(This.shield))+"}https?://(\\[[0-9A-Fa-f:]+\\]|[0-9.]+):[0-9]+/#token=[0-9a-f]{64}$"; $shielded)))
 					This.fail("Invalid dashboard listening URL")
 					return
 				End if
 				var $port; $colon; $index : Integer
 				var $origin : Text
 				var $manager : cs.workers.worker
-				$origin:=Substring($message.url; 1; Position("/#token="; $message.url; *)-1)
+				$origin:=Substring($shielded; Length(This.shield)+1; Position("/#token="; $shielded; *)-Length(This.shield)-1)
 				For ($index; 1; Length($origin))
 					If ($origin[[$index]]=":")
 						$colon:=$index
@@ -577,13 +586,13 @@ Function _operatorReady($message : Object)->$ok : Boolean
 	// Both sides must agree on operator mode before the dashboard is adopted.
 	$ok:=False
 	If (This.operator=Null)
-		If ((Value type($message.operator)#Is undefined) | (Value type($message.operatorUrl)#Is undefined))
+		If ((Value type($message.operator)#Is undefined) | (OB Get type($message; "operatorUrl")#Is undefined))
 			This.fail("Unexpected dashboard operator negotiation")
 			return
 		End if
 		return True
 	End if
-	If ((Value type($message.operator)#Is object) | (Value type($message.operatorUrl)#Is text))
+	If ((Value type($message.operator)#Is object) | (OB Get type($message; "operatorUrl")#Is text))
 		This.fail("Missing dashboard operator negotiation")
 		return
 	End if
@@ -599,11 +608,11 @@ Function _operatorReady($message : Object)->$ok : Boolean
 		This.fail("Dashboard operator actions differ from the request")
 		return
 	End if
-	If (Not(Match regex("^https?://(\\[[0-9A-Fa-f:]+\\]|[0-9.]+):[0-9]+/#token=[0-9a-f]{64}&operator=[0-9a-f]{64}$"; $message.operatorUrl)))
+	If (Not(Match regex("^ {"+String(Length(This.shield))+"}https?://(\\[[0-9A-Fa-f:]+\\]|[0-9.]+):[0-9]+/#token=[0-9a-f]{64}&operator=[0-9a-f]{64}$"; This.shield+$message.operatorUrl)))
 		This.fail("Invalid dashboard operator URL")
 		return
 	End if
-	If (Position($message.url+"&operator="; $message.operatorUrl; *)#1)
+	If (Position(This.shield+$message.url+"&operator="; This.shield+$message.operatorUrl; *)#1)
 		This.fail("Dashboard operator URL does not match the viewer URL")
 		return
 	End if

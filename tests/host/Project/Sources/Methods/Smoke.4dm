@@ -905,6 +905,70 @@ $forcedAgent.worker:=$forcedWorker
 $forcedAgent.force()
 $forcedWorker.wait(2)
 $report.forcedStop:=New object("terminated"; $forcedWorker.terminated; "finished"; $forcedState.finished; "status"; $forcedState.status)
+HOST_Phase:="debug log redaction"
+// 4D's debug log with parameters (level 7) records the component's command, method and callback arguments
+// (first 100 characters of each). The private URLs must never be among them.
+// While it is on, this phase reads the URLs only by assignment: any command call here would log them itself.
+var $rdTool : cs.Dashboard.Dashboard
+var $rdLog; $rdService : Object
+var $rdPrevious : Integer
+var $rdViewerUrl; $rdOperatorUrl; $rdProbe; $rdViewer; $rdOperator; $rdText : Text
+var $rdFile : 4D.File
+var $rdFiles : Collection
+$rdPrevious:=Get database parameter(Debug log recording)
+$rdLog:=New shared object("events"; New shared collection; "action"; "")
+$rdTool:=cs.Dashboard.Dashboard.new($target)
+SET DATABASE PARAMETER(Debug log recording; 7)
+$rdService:=$rdTool.start(New object("operator"; New object("actions"; New collection("operator.noop"))); New object("log"; $rdLog; "onStatus"; Formula(Dashboard_callback($1; $2))))
+$deadline:=Milliseconds+15000
+While ((($rdService.samples<2) | ($rdLog.events.length<4)) & ($rdService.status#"failed") & (Milliseconds<$deadline))
+	DELAY PROCESS(Current process; 6)
+End while
+$rdViewerUrl:=$rdService.url
+$rdOperatorUrl:=$rdService.operatorUrl
+$report.debugLogRedaction:=New object("status"; $rdService.status; "sampled"; ($rdService.samples>1); "callbacks"; ($rdLog.events.length>3))
+$rdProbe:="dashboard-debug-log-probe-"+$rdService.epoch
+$rdProbe:=Substring($rdProbe; 1; 80)  // positive control: this argument must reach the log
+$rdTool.stop()
+$deadline:=Milliseconds+15000
+While ((Not($rdService.finished)) & (Milliseconds<$deadline))
+	DELAY PROCESS(Current process; 6)
+End while
+SET DATABASE PARAMETER(Debug log recording; $rdPrevious)
+$report.debugLogRedaction.finished:=$rdService.finished
+$report.debugLogRedaction.restored:=(Get database parameter(Debug log recording)=$rdPrevious)
+$rdViewer:=""
+$rdOperator:=""
+If (Position("/#token="; $rdViewerUrl; *)>0)
+	$rdViewer:=Substring($rdViewerUrl; Position("/#token="; $rdViewerUrl; *)+8; 64)
+End if
+If (Position("&operator="; $rdOperatorUrl; *)>0)
+	$rdOperator:=Substring($rdOperatorUrl; Position("&operator="; $rdOperatorUrl; *)+10; 64)
+End if
+$report.debugLogRedaction.tokens:=(Match regex("^[0-9a-f]{64}$"; $rdViewer) & Match regex("^[0-9a-f]{64}$"; $rdOperator))
+$report.debugLogRedaction.files:=0
+$report.debugLogRedaction.probeLogged:=False
+$report.debugLogRedaction.callbackLogged:=False
+$report.debugLogRedaction.viewerTokenLogged:=False
+$report.debugLogRedaction.operatorTokenLogged:=False
+$rdFiles:=Folder(fk logs folder; *).files()
+For each ($rdFile; $rdFiles)
+	If (Position("4DDebugLog"; $rdFile.name; *)=1)
+		$rdText:=$rdFile.getText()
+		$report.debugLogRedaction.files+=1
+		$report.debugLogRedaction.probeLogged:=$report.debugLogRedaction.probeLogged | (Position($rdProbe; $rdText; *)>0)
+		$report.debugLogRedaction.callbackLogged:=$report.debugLogRedaction.callbackLogged | (Position("Dashboard_callback"; $rdText; *)>0)
+		If (Length($rdViewer)=64)
+			// A 12-character token prefix also counts: a truncated argument must not start the token either.
+			$report.debugLogRedaction.viewerTokenLogged:=$report.debugLogRedaction.viewerTokenLogged | (Position(Substring($rdViewer; 1; 12); $rdText; *)>0)
+		End if
+		If (Length($rdOperator)=64)
+			$report.debugLogRedaction.operatorTokenLogged:=$report.debugLogRedaction.operatorTokenLogged | (Position(Substring($rdOperator; 1; 12); $rdText; *)>0)
+		End if
+	End if
+End for each
+$report.debugLogRedaction.files:=($report.debugLogRedaction.files>0)
+$rdText:=""
 HOST_Phase:="operator live action"
 var $opTool : cs.Dashboard.Dashboard
 var $opLog; $opEvent; $opService; $opHeaders; $opResponse; $opStatus; $opRecord : Object
