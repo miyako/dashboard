@@ -733,7 +733,16 @@ unsigned ZIP byte-for-byte. Changed inputs still fail the original digest gate;
 the signing helper never recompiles or rewrites the original compile marker.
 The standalone macOS CLI retains the accepted binary's Developer ID
 signature; its ZIP is not a stapled container. The component DMG remains the
-notarized/stapled download. Windows Authenticode is not implemented.
+notarized/stapled download. The bundled Windows CLI (`Resources/bin/Windows/dashboard.exe`)
+is Authenticode-signed by the central reusable workflow
+`miyako/4d-windows-signing/.github/workflows/sign-windows.yml` pinned at
+`64b109de5473650452815bffe045dc2006abfaf4`; `release-policy.json`
+`windows_authenticode_versions` is `["*"]`, so every Build signs it after the
+central policy authorizes this repository's `build.yml`. No per-repository Azure
+credentials are used. Central evidence, original/signed hashes and the locally
+verified signature are bound into the Windows build manifest, and the signed
+executable then passes the unchanged compile, package and compiled-host gates;
+the standalone `dashboard-cli-windows-x64.zip` is derived from that same ZIP.
 No tag, release, signing secret or publication is required for local acceptance.
 The inherited `workflow-contract.json` is checked with
 `python3 scripts/workflow_contract.py --root .`; install its development-only
