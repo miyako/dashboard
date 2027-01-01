@@ -41,6 +41,10 @@ class SupportTests(unittest.TestCase):
             evidence = support.stage(self.root, self.root / "host/Components")
         support.validate_evidence(self.root, {"support_components": evidence})
         self.assertTrue((self.root / "host/Components/workers.4dbase/Contents/workers.4DZ").is_file())
+        self.assertEqual((self.root / "host/Components/workers.4dbase/workers.4DZ").read_bytes(),
+                         (self.root / "host/Components/workers.4dbase/Contents/workers.4DZ").read_bytes())
+        self.assertEqual((self.root / "host/Components/workers.4dbase/Libraries/lib4d-arm64.dylib").read_bytes(),
+                         b"test library")
         with patch.object(support, "_download") as download:
             self.assertEqual(support.stage(self.root, self.root / "host/Components"), evidence)
             download.assert_not_called()

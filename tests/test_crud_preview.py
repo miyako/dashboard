@@ -4,8 +4,10 @@ from pathlib import Path
 import unittest
 import tempfile
 import xml.etree.ElementTree as ET
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import preview_crud
 from preview_crud import ENGINE, verify
 from test_backup_scope import prepare, verify as verify_backup_scope
 
@@ -97,6 +99,26 @@ class CrudEvidenceTests(unittest.TestCase):
                 prepare(host)
             self.assertFalse((host / "Settings").exists())
             self.assertEqual((host / "Data/existing.4DD").read_bytes(), b"do not touch")
+
+    def test_unpacked_dashboard_gets_tool4d_runtime_view(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / "samples/crud").mkdir(parents=True)
+            (root / "build").mkdir()
+            component = root / "component/dashboard"
+            contents = component / "Contents"
+            (contents / "Resources/bin/macOS").mkdir(parents=True)
+            (contents / "Libraries").mkdir()
+            (contents / "dashboard.4DZ").write_bytes(b"compiled")
+            (contents / "Resources/bin/macOS/dashboard").write_bytes(b"native")
+            (contents / "Libraries/lib4d-arm64.dylib").write_bytes(b"library")
+            with patch.object(preview_crud, "stage_support", return_value=[]):
+                host = preview_crud.stage(root, component)
+            package = host / "Components/dashboard.4dbase"
+            self.assertEqual((package / "dashboard.4DZ").read_bytes(), b"compiled")
+            self.assertEqual((package / "Contents/dashboard.4DZ").read_bytes(), b"compiled")
+            self.assertEqual((package / "Resources/bin/macOS/dashboard").read_bytes(), b"native")
+            self.assertEqual((package / "Libraries/lib4d-arm64.dylib").read_bytes(), b"library")
 
     def test_incomplete_backup_probe_is_failure_not_positive_target_evidence(self):
         for report in ({"success": False, "finished": False, "phase": "backup"},

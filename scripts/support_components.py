@@ -93,6 +93,33 @@ def validate_evidence(root, report):
             raise ValueError("pinned compiled support component evidence does not match")
 
 
+def stage_tool4d_runtime(package, repository):
+    """Add the legacy tool4d 20.8 view to a staged support component."""
+    contents = package / "Contents"
+    if contents.is_symlink():
+        raise ValueError("support runtime view cannot traverse a Contents symlink")
+    if not contents.is_dir():
+        return
+    archive = contents / (repository + ".4DZ")
+    if not archive.is_file() or archive.is_symlink():
+        raise ValueError("staged support component is missing its archived .4DZ")
+    sources = []
+    for name in ("Resources", "Libraries"):
+        source = contents / name
+        if source.is_symlink():
+            raise ValueError("support runtime view cannot traverse a " + name + " symlink")
+        if source.exists():
+            if not source.is_dir():
+                raise ValueError("support runtime payload is not a directory: " + name)
+            sources.append((name, source))
+    destinations = [package / archive.name] + [package / name for name, _ in sources]
+    if any(path.exists() or path.is_symlink() for path in destinations):
+        raise ValueError("support runtime view already contains legacy payload")
+    shutil.copy2(archive, destinations[0])
+    for name, source in sources:
+        shutil.copytree(source, package / name)
+
+
 def stage(root, destination):
     root = Path(root).resolve()
     components = expected(root)
@@ -142,5 +169,6 @@ def stage(root, destination):
                     output.parent.mkdir(parents=True, exist_ok=True)
                     output.write_bytes(archive.read(entry))
                     output.chmod((entry.external_attr >> 16) & 0o777 or 0o644)
+        stage_tool4d_runtime(package, name)
         evidence.append(component)
     return evidence
