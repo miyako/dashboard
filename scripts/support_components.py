@@ -120,13 +120,13 @@ def stage(root, destination):
         package_name = name + ".4dbase"
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             entries = list(_entries(archive, package_name))
-            packed = archive.read(package_name + "/" + name + ".4DZ")
+            packed = archive.read(package_name + "/Contents/" + name + ".4DZ")
             with zipfile.ZipFile(io.BytesIO(packed)) as inner:
                 inner_entries = list(_entries(inner))
                 if (any(entry.filename.endswith(".4dm") for entry in inner_entries)
                         or not any("CompiledCode" in entry.filename for entry in inner_entries)):
                     raise ValueError("support component is not source-stripped compiled code: " + name)
-            if not any(entry.filename.endswith("Libraries/lib4d-arm64.dylib") for entry in entries):
+            if not any(entry.filename.endswith("Contents/Libraries/lib4d-arm64.dylib") for entry in entries):
                 raise ValueError("support component lacks its compiled macOS library: " + name)
             package = destination / package_name
             _regular(package)

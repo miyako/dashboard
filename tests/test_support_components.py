@@ -23,8 +23,8 @@ class SupportTests(unittest.TestCase):
             archive.writestr("Project/DerivedData/CompiledCode/classes.json", "{}")
         outer = io.BytesIO()
         with zipfile.ZipFile(outer, "w") as archive:
-            archive.writestr("workers.4dbase/workers.4DZ", inner.getvalue())
-            archive.writestr("workers.4dbase/Libraries/lib4d-arm64.dylib", b"test library")
+            archive.writestr("workers.4dbase/Contents/workers.4DZ", inner.getvalue())
+            archive.writestr("workers.4dbase/Contents/Libraries/lib4d-arm64.dylib", b"test library")
         self.archive = outer.getvalue()
         self.component = {"name": "workers", "repository": "miyako/workers", "tag": "20.0.23",
                           "revision": "a" * 40,
@@ -40,7 +40,7 @@ class SupportTests(unittest.TestCase):
         with patch.object(support, "_download", side_effect=self.download):
             evidence = support.stage(self.root, self.root / "host/Components")
         support.validate_evidence(self.root, {"support_components": evidence})
-        self.assertTrue((self.root / "host/Components/workers.4dbase/workers.4DZ").is_file())
+        self.assertTrue((self.root / "host/Components/workers.4dbase/Contents/workers.4DZ").is_file())
         with patch.object(support, "_download") as download:
             self.assertEqual(support.stage(self.root, self.root / "host/Components"), evidence)
             download.assert_not_called()
