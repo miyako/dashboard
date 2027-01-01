@@ -20,7 +20,7 @@ import (
 	"unicode/utf8"
 )
 
-const version = "21.0.0"
+const version = "21.0.1"
 
 func nonce() string {
 	var b [32]byte
