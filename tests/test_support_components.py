@@ -23,8 +23,8 @@ class SupportTests(unittest.TestCase):
             archive.writestr("Project/DerivedData/CompiledCode/classes.json", "{}")
         outer = io.BytesIO()
         with zipfile.ZipFile(outer, "w") as archive:
-            archive.writestr("workers.4dbase/workers.4DZ", inner.getvalue())
-            archive.writestr("workers.4dbase/Libraries/lib4d-arm64.dylib", b"test library")
+            archive.writestr("workers.4dbase/Contents/workers.4DZ", inner.getvalue())
+            archive.writestr("workers.4dbase/Contents/Libraries/lib4d-arm64.dylib", b"test library")
         self.archive = outer.getvalue()
         self.component = {"name": "workers", "repository": "miyako/workers", "tag": "20.0.23",
                           "revision": "a" * 40,
@@ -40,13 +40,38 @@ class SupportTests(unittest.TestCase):
         with patch.object(support, "_download", side_effect=self.download):
             evidence = support.stage(self.root, self.root / "host/Components")
         support.validate_evidence(self.root, {"support_components": evidence})
-        self.assertTrue((self.root / "host/Components/workers.4dbase/workers.4DZ").is_file())
+        self.assertTrue((self.root / "host/Components/workers.4dbase/Contents/workers.4DZ").is_file())
+        self.assertEqual((self.root / "host/Components/workers.4dbase/workers.4DZ").read_bytes(),
+                         (self.root / "host/Components/workers.4dbase/Contents/workers.4DZ").read_bytes())
+        self.assertEqual((self.root / "host/Components/workers.4dbase/Libraries/lib4d-arm64.dylib").read_bytes(),
+                         b"test library")
         with patch.object(support, "_download") as download:
             self.assertEqual(support.stage(self.root, self.root / "host/Components"), evidence)
             download.assert_not_called()
         evidence[0]["sha256"] = "b" * 64
         with self.assertRaisesRegex(ValueError, "evidence"):
             support.validate_evidence(self.root, {"support_components": evidence})
+
+    def test_legacy_support_archive_is_staged_for_tool4d(self):
+        inner = io.BytesIO()
+        with zipfile.ZipFile(inner, "w") as archive:
+            archive.writestr("Project/DerivedData/CompiledCode/classes.json", "{}")
+        outer = io.BytesIO()
+        with zipfile.ZipFile(outer, "w") as archive:
+            archive.writestr("workers.4dbase/workers.4DZ", inner.getvalue())
+            archive.writestr("workers.4dbase/Libraries/lib4d-arm64.dylib", b"test library")
+            archive.writestr("workers.4dbase/Resources/logo.png", b"logo")
+        self.archive = outer.getvalue()
+        self.component["sha256"] = hashlib.sha256(self.archive).hexdigest()
+        self.lock.write_text(json.dumps({"schema": 1, "components": [self.component]}))
+        with patch.object(support, "_download", side_effect=self.download):
+            evidence = support.stage(self.root, self.root / "host/Components")
+        support.validate_evidence(self.root, {"support_components": evidence})
+        package = self.root / "host/Components/workers.4dbase"
+        self.assertTrue((package / "workers.4DZ").is_file())
+        self.assertEqual((package / "Libraries/lib4d-arm64.dylib").read_bytes(), b"test library")
+        self.assertEqual((package / "Resources/logo.png").read_bytes(), b"logo")
+        self.assertFalse((package / "Contents").exists())
 
     def test_hash_mismatch_fails_before_installation(self):
         self.component["sha256"] = "b" * 64

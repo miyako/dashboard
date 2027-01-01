@@ -14,7 +14,7 @@ import time
 import uuid
 
 from support_components import stage as stage_support
-from test_4d import _no_symlinks, _read_json
+from test_4d import _no_symlinks, _read_json, _stage_tool4d_runtime
 
 
 ENGINE = {
@@ -160,6 +160,7 @@ def stage(root, component):
         component_ignored.append("DerivedData")
     shutil.copytree(component, host / "Components/dashboard.4dbase",
                     ignore=shutil.ignore_patterns(*component_ignored))
+    _stage_tool4d_runtime(host / "Components/dashboard.4dbase", "dashboard")
     # The component's pinned helpers are deployed separately, exactly as for the host test.
     stage_support(root, host / "Components")
     (host / "Data").mkdir()

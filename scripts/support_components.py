@@ -93,6 +93,33 @@ def validate_evidence(root, report):
             raise ValueError("pinned compiled support component evidence does not match")
 
 
+def stage_tool4d_runtime(package, repository):
+    """Add the legacy tool4d 20.8 view to a staged support component."""
+    contents = package / "Contents"
+    if contents.is_symlink():
+        raise ValueError("support runtime view cannot traverse a Contents symlink")
+    if not contents.is_dir():
+        return
+    archive = contents / (repository + ".4DZ")
+    if not archive.is_file() or archive.is_symlink():
+        raise ValueError("staged support component is missing its archived .4DZ")
+    sources = []
+    for name in ("Resources", "Libraries"):
+        source = contents / name
+        if source.is_symlink():
+            raise ValueError("support runtime view cannot traverse a " + name + " symlink")
+        if source.exists():
+            if not source.is_dir():
+                raise ValueError("support runtime payload is not a directory: " + name)
+            sources.append((name, source))
+    destinations = [package / archive.name] + [package / name for name, _ in sources]
+    if any(path.exists() or path.is_symlink() for path in destinations):
+        raise ValueError("support runtime view already contains legacy payload")
+    shutil.copy2(archive, destinations[0])
+    for name, source in sources:
+        shutil.copytree(source, package / name)
+
+
 def stage(root, destination):
     root = Path(root).resolve()
     components = expected(root)
@@ -120,13 +147,26 @@ def stage(root, destination):
         package_name = name + ".4dbase"
         with zipfile.ZipFile(io.BytesIO(content)) as archive:
             entries = list(_entries(archive, package_name))
-            packed = archive.read(package_name + "/" + name + ".4DZ")
+            names = {entry.filename for entry in entries}
+            nested_archive = package_name + "/Contents/" + name + ".4DZ"
+            legacy_archive = package_name + "/" + name + ".4DZ"
+            if nested_archive in names and legacy_archive in names:
+                raise ValueError("support component has ambiguous layouts: " + name)
+            if nested_archive in names:
+                packed_name = nested_archive
+                library_name = package_name + "/Contents/Libraries/lib4d-arm64.dylib"
+            elif legacy_archive in names:
+                packed_name = legacy_archive
+                library_name = package_name + "/Libraries/lib4d-arm64.dylib"
+            else:
+                raise ValueError("support component archive is missing its .4DZ: " + name)
+            packed = archive.read(packed_name)
             with zipfile.ZipFile(io.BytesIO(packed)) as inner:
                 inner_entries = list(_entries(inner))
                 if (any(entry.filename.endswith(".4dm") for entry in inner_entries)
                         or not any("CompiledCode" in entry.filename for entry in inner_entries)):
                     raise ValueError("support component is not source-stripped compiled code: " + name)
-            if not any(entry.filename.endswith("Libraries/lib4d-arm64.dylib") for entry in entries):
+            if library_name not in names:
                 raise ValueError("support component lacks its compiled macOS library: " + name)
             package = destination / package_name
             _regular(package)
@@ -142,5 +182,6 @@ def stage(root, destination):
                     output.parent.mkdir(parents=True, exist_ok=True)
                     output.write_bytes(archive.read(entry))
                     output.chmod((entry.external_attr >> 16) & 0o777 or 0o644)
+        stage_tool4d_runtime(package, name)
         evidence.append(component)
     return evidence
